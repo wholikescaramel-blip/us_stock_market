@@ -17,7 +17,7 @@ DEFAULT_RULES: dict[str, Any] = {
     "trim_above_pct": 0.095,       # trim back if a position drifts above this
     "min_cash_pct": 0.15,          # always keep this much cash: brief says never run out of cash
     "max_open_positions": 10,
-    "max_new_trades_per_day": 6,
+    "max_new_trades_per_day": 8,
     "stop_loss_pct": 0.04,
     "take_profit_pct": 0.06,
     "max_hold_days": 3,            # brief: sold within three trading days (entry day = day 1)
@@ -26,7 +26,7 @@ DEFAULT_RULES: dict[str, Any] = {
     "min_source_trust": 0.35,
     "blocked_symbols": [],
     "allowed_symbols": [],         # empty = any
-    "pilot_end_date": None,        # YYYY-MM-DD; everything is closed before this day's close
+    "pilot_end_date": "2026-12-18",        # YYYY-MM-DD; everything is closed before this day's close
     "extra_instructions": [],      # free-text conditions from Karthik, given to the AI on every decision
 }
 

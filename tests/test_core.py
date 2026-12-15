@@ -54,7 +54,8 @@ def test_limits_on_positions_and_daily_trades():
 def test_paused_blocked_and_pilot_end():
     assert not risk.check_buy("AAPL", 100.0, 0.9, 0.75, {**RULES, "trading_enabled": False}, pf(), TODAY).ok
     assert not risk.check_buy("AAPL", 100.0, 0.9, 0.75, {**RULES, "blocked_symbols": ["AAPL"]}, pf(), TODAY).ok
-    assert not risk.check_buy("AAPL", 100.0, 0.9, 0.75, {**RULES, "pilot_end_date": "2026-12-17"}, pf(), TODAY).ok
+    assert not risk.check_buy("AAPL", 100.0, 0.9, 0.75, {**RULES, "pilot_end_date": "2026-12-16"}, pf(), TODAY).ok
+    assert not risk.check_buy("AAPL", 100.0, 0.9, 0.75, {**RULES, "pilot_end_date": "2026-12-17"}, pf(), TODAY, hour_et=13).ok
     assert risk.check_buy("AAPL", 100.0, 0.9, 0.75, {**RULES, "pilot_end_date": "2026-12-18"}, pf(), TODAY).ok
 
 
@@ -147,3 +148,11 @@ def test_exit_deadline_counts_entry_day():
     assert exit_deadline(date(2026, 12, 14), days, 3) == date(2026, 12, 16)
     assert exit_deadline(date(2026, 12, 17), days, 3) == date(2026, 12, 21)   # skips the weekend
     assert exit_deadline(date(2026, 12, 23), days, 3) == date(2026, 12, 28)   # skips Christmas (Fri 25) and the weekend
+
+
+def test_last_day_buys_allowed_until_noon_et():
+    r = dict(RULES, pilot_end_date=TODAY.isoformat())
+    assert risk.check_buy("AAPL", 100.0, 0.9, 0.75, r, pf(), TODAY, hour_et=10).ok
+    assert not risk.check_buy("AAPL", 100.0, 0.9, 0.75, r, pf(), TODAY, hour_et=12).ok
+    from datetime import timedelta
+    assert not risk.check_buy("AAPL", 100.0, 0.9, 0.75, r, pf(), TODAY + timedelta(days=1), hour_et=10).ok

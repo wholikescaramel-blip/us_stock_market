@@ -37,14 +37,21 @@ def score(confidence: float, source_trust: float) -> float:
     return round(c * (0.5 + 0.5 * t), 4)
 
 
+LAST_DAY_CUTOFF_HOUR_ET = 12
+
+
 def check_buy(symbol: str, price: float, idea_score: float, source_trust: float, rules: dict,
-              pf: Portfolio, today: date) -> Sizing:
+              pf: Portfolio, today: date, hour_et: int = 0) -> Sizing:
     """Every committee rule is checked here before any buy order is sent."""
     if not rules.get("trading_enabled", True):
         return Sizing(False, why_not="new trades are paused")
     end = rules.get("pilot_end_date")
-    if end and today >= date.fromisoformat(end):
-        return Sizing(False, why_not="pilot ends today or has ended: no new positions")
+    if end:
+        end_day = date.fromisoformat(end)
+        # On the last day, buys are still allowed until noon ET: they are sold before the close and
+        # count as completed trades. After that, nothing new is opened.
+        if today > end_day or (today == end_day and hour_et >= LAST_DAY_CUTOFF_HOUR_ET):
+            return Sizing(False, why_not="the pilot is ending: no new positions")
     if symbol in (rules.get("blocked_symbols") or []):
         return Sizing(False, why_not="stock is on the blocked list")
     allowed = rules.get("allowed_symbols") or []

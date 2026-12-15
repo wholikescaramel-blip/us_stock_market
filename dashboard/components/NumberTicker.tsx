@@ -1,16 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
-/** Counts up to a value once on load (respects reduced motion). */
+/** Counts up to a value on load. Always ends on the exact value, even if the browser skips animation frames. */
 export function NumberTicker({ value, prefix = "$", digits = 0 }: { value: number; prefix?: string; digits?: number }) {
   const [shown, setShown] = useState(value);
-  const started = useRef(false);
 
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setShown(value);
+      return;
+    }
     const from = value * 0.97;
     const t0 = performance.now();
     const dur = 1100;
@@ -18,12 +18,18 @@ export function NumberTicker({ value, prefix = "$", digits = 0 }: { value: numbe
     const step = (t: number) => {
       const k = Math.min(1, (t - t0) / dur);
       const e = 1 - Math.pow(1 - k, 4);
-      setShown(from + (value - from) * e);
+      setShown(k >= 1 ? value : from + (value - from) * e);
       if (k < 1) raf = requestAnimationFrame(step);
     };
     setShown(from);
     raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
+    // Safety net: background tabs may never run animation frames.
+    const done = setTimeout(() => setShown(value), dur + 200);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(done);
+      setShown(value);
+    };
   }, [value]);
 
   const neg = shown < 0;

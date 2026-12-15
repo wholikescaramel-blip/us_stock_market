@@ -116,7 +116,7 @@ def trade_ideas(db: DB, alp: Alpaca, llm: Gemini, rules: dict, version: int, acc
             decide.mark_decided(db, c)
             out["skipped"] += 1
             continue
-        sizing = risk.check_buy(c["symbol"], price, sc, c["trust"], rules, pf, today_et())
+        sizing = risk.check_buy(c["symbol"], price, sc, c["trust"], rules, pf, today_et(), now_et().hour)
         if not sizing.ok:
             db.insert("decisions", {**base, "action": "skip", "stage": "risk", "skip_reason": sizing.why_not})
             decide.mark_decided(db, c)
