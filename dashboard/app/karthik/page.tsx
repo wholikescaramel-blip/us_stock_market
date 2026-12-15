@@ -20,7 +20,7 @@ const RULE_LABELS: [string, string, (v: unknown) => string][] = [
   ["max_hold_days", "Holding limit", (v) => `${v} trading days`],
   ["stop_loss_pct", "Stop-loss / target", (v) => `−${Number(v) * 100}%`],
   ["max_new_trades_per_day", "New trades per day", (v) => `max ${v}`],
-  ["pilot_end_date", "Pilot ends", (v) => (v ? dateOnly(String(v)) : "Not set")],
+  ["pilot_end_date", "End date (set by email)", (v) => dateOnly(String(v))],
 ];
 
 const ACTION: Record<string, string> = {
@@ -131,7 +131,7 @@ export default async function Karthik() {
           <div className="section-head"><h2>Rules in force</h2><span className="small">v{r.current?.version ?? 1}</span></div>
           <div className="card">
             <dl className="kv" style={{ fontSize: 14, gap: "9px 16px" }}>
-              {RULE_LABELS.map(([k, label, f]) => (
+              {RULE_LABELS.filter(([k]) => k !== "pilot_end_date" || cur[k]).map(([k, label, f]) => (
                 <div key={k} style={{ display: "contents" }}><dt>{label}</dt><dd>{k === "stop_loss_pct" ? `${f(cur[k])} / +${Number(cur.take_profit_pct) * 100}%` : f(cur[k])}</dd></div>
               ))}
               {(cur.extra_instructions as string[] | undefined)?.map((x) => (

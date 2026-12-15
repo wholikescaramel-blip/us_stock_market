@@ -32,7 +32,7 @@ export default async function Family({ params }: { params: Promise<{ slug: strin
           <div className="hero-num"><NumberTicker value={value} /></div>
           <div className="delta">
             <span className={tone(gain)}>{signedMoney(gain)}</span>
-            <span className="small">{pct(p.ret)} since the pilot began</span>
+            <span className="small">{pct(p.ret)} since the system started</span>
           </div>
           <div className="spark"><Spark points={p.points} benchmark={false} /></div>
         </div>

@@ -26,7 +26,7 @@ DEFAULT_RULES: dict[str, Any] = {
     "min_source_trust": 0.35,
     "blocked_symbols": [],
     "allowed_symbols": [],         # empty = any
-    "pilot_end_date": "2026-12-18",        # YYYY-MM-DD; everything is closed before this day's close
+    "pilot_end_date": None,                # no end date is assumed; only set if Karthik emails one (YYYY-MM-DD)
     "extra_instructions": [],      # free-text conditions from Karthik, given to the AI on every decision
 }
 

@@ -11,7 +11,7 @@ export const metadata = { title: "Summary · Anchorline" };
 function headline(ret: number, spy: number | null, completed: number) {
   const dir = ret > 0.005 ? `up ${pct(ret).slice(1)}` : ret < -0.005 ? `down ${pct(ret).slice(1)}` : "flat";
   const vs = spy === null ? "" : Math.abs(ret - spy) < 0.05 ? ", in line with the S&P 500" : ret > spy ? ", ahead of the S&P 500" : ", behind the S&P 500";
-  return `The portfolio is ${dir} since the pilot began${vs}. ${completed} of 20 trades completed.`;
+  return `The portfolio is ${dir} since the system started${vs}. ${completed} of 20 trades completed.`;
 }
 
 export default async function Anand() {

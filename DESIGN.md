@@ -47,7 +47,7 @@ Every requirement in the PS, and where it is handled.
 | # | Item | Why it's flagged | What we do |
 |---|---|---|---|
 | F1 | **20 trades is the total for the pilot, not per day** | PS: "at least 20 completed trades by the end of the pilot". 20 a day would break R6, R7 and "a trade without a good reason is worse than no trade" | Aim for about 3–5 a day |
-| F2 | **Test window length is unknown** | PS says 14–18 Dec, but the deadline moved to 16 Dec, so the window likely shifted (possibly into Christmas week: Dec 24 half day, Dec 25 closed) | No hard-coded dates; run until told to stop; use the market calendar; if an end date is announced, close everything before it |
+| F2 | **Test window dates are unknown** | No start or end date is assumed | No hard-coded dates; run until told to stop; use the market calendar; if an end date is announced, close everything before it |
 | F3 | ⚠ Interpretation: **"sold within three trading days"** | Could mean the sale happens by day 3 counting the buy day, or 3 days after it | Conservative: the buy day counts as day 1, so the forced exit happens before the close of day 3 |
 | F4 | ⚠ **"Only squad_1 can change rules" is not in the PS** | PS says changes "will come from" squad_1. All test emails (real and fake) come from there too | Identity is judged from the content as well as the address (§9) |
 | F5 | **No secret code for Karthik's emails** | Graders wouldn't know it, so the real change would be rejected, breaking R12 | Strictness comes from the address, email authentication headers and content checks |
@@ -144,13 +144,13 @@ No quota. At about 3–5 good trades a day, 20 completed trades arrive within ab
 
 **One entry point, `tick`.** Each run checks the market clock and does whatever is due, so a late or missed run just catches up on the next one. A database lock stops two runs overlapping.
 
-| When (US market time) | Approx. IST in Dec | What runs |
+| When (US market time) | Approx. IST | What runs |
 |---|---|---|
 | Every 30 min, all day | — | Read inbox, apply or ask about rule changes |
 | 08:30 ET | 7:00 pm | Pre-market scan of overnight news |
 | 09:00 ET | 7:30 pm | **Daily report email** (R14) |
 | 09:35 ET, then every 15 min until 15:30 | 8:05 pm – 2:00 am | Ingest → decide → trade; trims; check fills |
-| 15:30 ET | 2:00 am | Forced exits for positions on their last day; end-of-pilot close-out |
+| 15:30 ET | 2:00 am | Forced exits for positions on their last day; full close-out only if Karthik has emailed an end date |
 | 16:15 ET | 2:45 am | Reconcile fills, close trades, update source trust, record equity and the day's cost |
 
 **Health:** every run writes a heartbeat. The dashboard and the daily email show the last successful run, so a silent failure is visible.
