@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { NumberTicker } from "@/components/NumberTicker";
 import { ReturnChart } from "@/components/ReturnChart";
 import { Shell } from "@/components/Shell";
@@ -5,8 +6,7 @@ import { TradeList } from "@/components/Trades";
 import { Feed } from "@/components/Feed";
 import { Spark } from "@/components/Spark";
 import { Orders } from "@/components/Orders";
-import Link from "next/link";
-import { brokerOrders, costs, decisions, families, health, inbox, newsFeed, portfolio, rules, sources, trades, tradeStats } from "@/lib/data";
+import { brokerOrders, costs, decisions, health, inbox, newsFeed, portfolio, rules, sources, trades, tradeStats } from "@/lib/data";
 import { SOURCE_LABEL, dateOnly, day, host, money, pct, signedMoney, time, tone } from "@/lib/fmt";
 
 export const dynamic = "force-dynamic";
@@ -30,8 +30,8 @@ const ACTION: Record<string, string> = {
 };
 
 export default async function Karthik() {
-  const [p, all, skipped, src, r, mails, cost, hl, feed, orders, fams] = await Promise.all([
-    portfolio(), trades(), decisions(), sources(), rules(), inbox(), costs(), health(), newsFeed(6), brokerOrders(), families(),
+  const [p, all, skipped, src, r, mails, cost, hl, feed, orders] = await Promise.all([
+    portfolio(), trades(), decisions(), sources(), rules(), inbox(), costs(), health(), newsFeed(6), brokerOrders(),
   ]);
   const todayET = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
   const today = cost.find((c) => c.d === todayET);
@@ -51,7 +51,7 @@ export default async function Karthik() {
           <div className="spark"><Spark points={p.points} /></div>
         </div>
         <div className="card rise" style={{ ["--d" as string]: 1 }}>
-          <div className="card-head"><h2>Latest news</h2><span className="k">Screened by AI</span></div>
+          <div className="card-head"><h2>Latest news</h2><Link href="/news" className="k">View all news →</Link></div>
           <Feed items={feed} />
         </div>
       </section>
@@ -148,24 +148,6 @@ export default async function Karthik() {
               </div>
             )}
           </div>
-        </div>
-      </section>
-
-      <section className="section">
-        <div className="section-head"><h2>Families</h2><span className="small">Each family has its own view of its share</span></div>
-        <div className="rows">
-          <div className="row head" style={{ gridTemplateColumns: "1fr 80px 130px 110px 24px" }}>
-            <span>Family</span><span className="num">Stake</span><span className="num">Value now</span><span className="num">Since start</span><span />
-          </div>
-          {fams.map((fm) => (
-            <Link key={fm.slug} href={`/family/${fm.slug}`} className="row" style={{ gridTemplateColumns: "1fr 80px 130px 110px 24px" }}>
-              <span>{fm.name}</span>
-              <span className="num">{fm.share}%</span>
-              <span className="num">{money((p.equity * fm.share) / 100)}</span>
-              <span className={`num ${tone(p.ret)}`}>{signedMoney(((p.equity - p.start) * fm.share) / 100)}</span>
-              <span className="chev" aria-hidden>›</span>
-            </Link>
-          ))}
         </div>
       </section>
 

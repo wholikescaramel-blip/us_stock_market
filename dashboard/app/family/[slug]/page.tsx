@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { NumberTicker } from "@/components/NumberTicker";
 import { ReturnChart } from "@/components/ReturnChart";
@@ -22,7 +23,10 @@ export default async function Family({ params }: { params: Promise<{ slug: strin
   return (
     <Shell active="family" updated={p.updated}>
       <section className="rise" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 18 }}>
-        <h1 className="serif" style={{ fontSize: 30 }}>{fam.name}</h1>
+        <div>
+          <Link href="/family" className="view-tag">← All families</Link>
+          <h1 className="serif" style={{ fontSize: 30, marginTop: 2 }}>{fam.name}</h1>
+        </div>
         <span className="chip">Family view · {fam.share}% of the portfolio</span>
       </section>
 

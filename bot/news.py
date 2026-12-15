@@ -1,6 +1,8 @@
 """News and filings ingestion. Only free, public, linkable sources (graders follow the links)."""
 from __future__ import annotations
 
+from psycopg.types.json import Jsonb
+
 import html
 import re
 from datetime import timedelta
@@ -75,14 +77,16 @@ def _store(db, items: Iterable[dict]) -> int:
     for it in items:
         if not it.get("url") or not it.get("title"):
             continue
-        status = "new"
-        if not it["symbols"] or is_roundup(it["title"], it["symbols"]):
-            status = "filtered"
+        status, why = "new", None
+        if not it["symbols"]:
+            status, why = "filtered", "no US-listed company named"
+        elif is_roundup(it["title"], it["symbols"]):
+            status, why = "filtered", "round-up or list article, not one company's news"
         new_id = db.val(
-            "insert into news_items (source_key, external_id, url, title, summary, symbols, published_at, status) "
-            "values (%s,%s,%s,%s,%s,%s,%s,%s) on conflict (source_key, external_id) do nothing returning id",
+            "insert into news_items (source_key, external_id, url, title, summary, symbols, published_at, status, triage) "
+            "values (%s,%s,%s,%s,%s,%s,%s,%s,%s) on conflict (source_key, external_id) do nothing returning id",
             it["source_key"], it["external_id"], it["url"], it["title"][:500], (it.get("summary") or "")[:2000],
-            it["symbols"], it.get("published_at"), status)
+            it["symbols"], it.get("published_at"), status, Jsonb({"filter": why}) if why else None)
         n += 1 if new_id else 0
     return n
 
@@ -169,5 +173,7 @@ def ingest(db, alp: Alpaca) -> dict:
         except Exception as e:  # noqa: BLE001
             errors[key] = str(e)[:200]
     # Items older than a day are no longer fresh news.
-    db.run("update news_items set status = 'filtered' where status = 'new' and published_at < now() - interval '24 hours'")
+    db.run("update news_items set status = 'filtered', triage = coalesce(triage, '{}'::jsonb) || "
+           "'{\"filter\": \"not screened within 24 hours, no longer fresh\"}'::jsonb "
+           "where status = 'new' and published_at < now() - interval '24 hours'")
     return {"new": counts, "errors": errors}

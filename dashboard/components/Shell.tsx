@@ -12,6 +12,7 @@ export function Shell({
 }) {
   const stale = !updated || Date.now() - new Date(updated).getTime() > 1000 * 60 * 60 * 20;
   return (
+    <div className={`page view-${active ?? "home"}`}>
     <div className="wrap">
       <header className="top">
         <Link href="/" className="brand" aria-label="Anchorline home">
@@ -20,7 +21,7 @@ export function Shell({
         </Link>
         <nav className="nav" aria-label="Views">
           <Link href="/karthik" className={active === "karthik" ? "on" : ""}>Karthik</Link>
-          <Link href="/family/krishnan" className={active === "family" ? "on" : ""}>Family</Link>
+          <Link href="/family" className={active === "family" ? "on" : ""}>Families</Link>
           <Link href="/anand" className={active === "anand" ? "on" : ""}>Mr Anand</Link>
         </nav>
         <div className="live">
@@ -36,6 +37,7 @@ export function Shell({
         <span>Paper trading on Alpaca. No real money. Not investment advice.</span>
         <span>Anchorline Capital · Coimbatore</span>
       </footer>
+    </div>
     </div>
   );
 }

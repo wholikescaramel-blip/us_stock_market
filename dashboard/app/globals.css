@@ -12,6 +12,8 @@
   --clay: #b5553a;         /* losses (text, always with a − sign) */
   --clay-soft: #f6e6df;
   --amber-soft: #f5ecd7;
+  --hover: #f7f4ec;        /* row hover / open trade */
+  --accent: #1d2721;       /* active tab */
   --radius: 18px;
   --serif: var(--font-serif), "Iowan Old Style", Georgia, serif;
   --sans: var(--font-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -89,11 +91,11 @@ details.trade { border-top: 1px solid var(--line-2); }
 details.trade:first-of-type { border-top: 0; }
 details.trade > summary { list-style: none; cursor: pointer; }
 details.trade > summary::-webkit-details-marker { display: none; }
-details.trade > summary:hover { background: #f7f4ec; }
-details.trade[open] > summary { background: #f7f4ec; }
+details.trade > summary:hover { background: var(--hover); }
+details.trade[open] > summary { background: var(--hover); }
 .chev { color: var(--muted); transition: transform .2s ease; }
 details.trade[open] .chev { transform: rotate(90deg); }
-.trade-body { padding: 4px 20px 22px 20px; display: grid; grid-template-columns: 1.6fr 1fr; gap: 28px; background: #f7f4ec; }
+.trade-body { padding: 4px 20px 22px 20px; display: grid; grid-template-columns: 1.6fr 1fr; gap: 28px; background: var(--hover); }
 .reason { font-family: var(--serif); font-size: 16.5px; line-height: 1.55; color: var(--ink); font-variation-settings: "SOFT" 50; }
 .kv { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 13.5px; }
 .kv dt { color: var(--muted); }
@@ -174,7 +176,7 @@ details.fold[open] summary { margin-bottom: 10px; }
 }
 @media (max-width: 600px) { .feed-item .why { white-space: normal; } .feed-item { grid-template-columns: 48px 1fr auto; } }
 
-a.row:hover { text-decoration: none; background: #f7f4ec; }
+a.row:hover { text-decoration: none; background: var(--hover); }
 .orders .leg { padding-left: 18px; color: var(--ink-2); }
 .orders .short { display: none; }
 @media (max-width: 860px) {
@@ -186,3 +188,27 @@ a.row:hover { text-decoration: none; background: #f7f4ec; }
   .trades .chip { white-space: normal; }
   .orders .chip { font-size: 10.5px !important; padding: 1px 6px !important; }
 }
+
+/* ---- a subtle tint per view, so you always know whose page you're on ---- */
+.page { min-height: 100vh; background: var(--paper); transition: background .3s; }
+.view-karthik { --paper: #eceff0; --surface: #f8f9f9; --line: #d9dfe1; --line-2: #e6eaec; --hover: #f1f4f5; --accent: #2b3a42; }
+.view-family  { --paper: #f4efe5; --surface: #fcf9f3; --line: #e6dccb; --line-2: #efe7d9; --hover: #f8f2e7; --accent: #5a4127; }
+.view-anand   { --paper: #ecf1ea; --surface: #f8fbf6; --line: #d8e2d4; --line-2: #e5ece1; --hover: #f1f6ee; --accent: #1f4a37; }
+.nav a.on { background: var(--accent); }
+.view-tag { font-size: 12px; color: var(--muted); letter-spacing: .02em; }
+@media (max-width: 860px) { .fam-row, .rows .row.head:has(+ .fam-row) { grid-template-columns: 1fr 56px 104px 12px !important; } }
+
+/* ---- all-news page ---- */
+.tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 14px; }
+.tabs a { padding: 5px 12px; border-radius: 999px; font-size: 13px; color: var(--ink-2); border: 1px solid var(--line); background: var(--surface); }
+.tabs a:hover { text-decoration: none; background: var(--hover); }
+.tabs a.on { background: var(--accent); border-color: var(--accent); color: var(--paper); }
+.tabs .count { opacity: .65; margin-left: 3px; font-size: 12px; }
+.news-row { grid-template-columns: 88px minmax(0, 1fr) 112px; align-items: start; }
+.news-row .sym { overflow-wrap: anywhere; }
+.news-title { color: var(--ink); font-weight: 500; display: block; }
+.news-note { display: block; color: var(--ink-2); font-size: 13.5px; margin-top: 3px; }
+.news-meta { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
+.pager { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
+.card-head a.k { color: var(--ink-2); }
+@media (max-width: 860px) { .news-row { grid-template-columns: 52px minmax(0, 1fr) !important; row-gap: 6px; } .news-verdict { grid-column: 2; } .tabs a { font-size: 12.5px; padding: 4px 10px; } }

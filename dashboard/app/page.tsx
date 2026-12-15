@@ -12,7 +12,7 @@ export default async function Home() {
   const st = tradeStats(all);
   const doors = [
     { href: "/karthik", who: "Karthik", role: "Investment head", stat: `${st.completed} of 20 trades`, line: "Every trade, its reason, the inbox and the daily cost." },
-    { href: `/family/${fams[0]?.slug ?? "krishnan"}`, who: "Families", role: "Client view", stat: `${fams.length} families`, line: "One family's share of the portfolio." },
+    { href: "/family", who: "Families", role: "Client view", stat: `${fams.length} families`, line: "Each family's own share of the portfolio." },
     { href: "/anand", who: "Mr Anand", role: "Owner", stat: `${pct(p.ret)} since start`, line: "How the portfolio is doing, at a glance." },
   ];
   return (
@@ -28,7 +28,7 @@ export default async function Home() {
           <div className="spark"><Spark points={p.points} /></div>
         </div>
         <div className="card rise" style={{ ["--d" as string]: 1 }}>
-          <div className="card-head"><h2>Latest news</h2><span className="k">Screened by AI</span></div>
+          <div className="card-head"><h2>Latest news</h2><Link href="/news" className="k">View all news →</Link></div>
           <Feed items={feed} />
         </div>
       </section>

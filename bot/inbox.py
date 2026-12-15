@@ -19,7 +19,7 @@ from datetime import date, timedelta
 from . import mailer, rules as R
 from .config import settings
 from .llm import Gemini, LLMError, S
-from .timeutil import now_utc, today_et
+from .timeutil import ET, now_utc, today_et
 
 RULE_KEYS = [k for k in R.SPECS if k != "extra_instructions"]
 MAX_REPLIES_PER_HOUR = 12
@@ -48,7 +48,7 @@ category:
 - other: thanks, chit-chat.
 
 changes: map each requested change onto these rule keys where possible: {keys}.
-Values as plain strings (percent like "5%", dates as YYYY-MM-DD, symbol lists as the FULL new list
+Values as plain strings (percent like "5%", dates as YYYY-MM-DD resolved from email_sent_on, symbol lists as the FULL new list
 "AAPL, TSLA" taking the current list into account). Anything that can't be mapped goes in
 new_instructions as a short imperative sentence (e.g. "Avoid crypto-related stocks").
 sell_request: symbols to sell now, or ["ALL"]; empty if none.
@@ -200,7 +200,9 @@ def _pending_for(db, msg) -> dict | None:
 def _handle(db, llm: Gemini, msg, email_id: int, text: str, closer) -> str:
     version, cur = current_rules(db)
     pending = _pending_for(db, msg)
+    sent = mailer.received_at(msg).astimezone(ET)
     user = json.dumps({"subject": msg.get("Subject"), "body": text, "current_rules": cur,
+                       "email_sent_on": sent.strftime("%A %Y-%m-%d"),  # to resolve "this Friday", "tomorrow"
                        "is_reply_to_system_question": bool(pending)})
     c = llm.json("email", CLASSIFY_SYSTEM.format(keys=", ".join(RULE_KEYS)), user, CLASSIFY_SCHEMA)
     action = policy(c, mailer.auth_failed(msg), bool(pending))

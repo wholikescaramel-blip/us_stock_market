@@ -47,9 +47,13 @@ class Gemini:
              temperature: float = 0.2) -> dict:
         if self.calls_today() >= settings.llm_daily_call_budget:
             raise BudgetExceeded("daily AI call budget used up")
-        models = [model or settings.gemini_triage_model]
-        if settings.gemini_fallback_model not in models:
-            models.append(settings.gemini_fallback_model)
+        # Primary model first, then the other Gemini models, so one overloaded model (503) doesn't
+        # stop a run: triage falls back to the decide model and vice versa.
+        models = []
+        for m in (model or settings.gemini_triage_model, settings.gemini_fallback_model,
+                  settings.gemini_decide_model, settings.gemini_triage_model):
+            if m and m not in models:
+                models.append(m)
         last_err = ""
         for m in models:
             for attempt in range(3):
@@ -71,8 +75,8 @@ class Gemini:
                 if r.status_code in (429, 500, 503):
                     last_err = f"{r.status_code} {r.text[:200]}"
                     self._log(m, purpose, 0, 0, False, last_err)
-                    if r.status_code == 429 and attempt >= 1:
-                        break  # quota for this model: move to the fallback model
+                    if attempt >= 1:
+                        break  # quota or overload on this model: move to the next model
                     time.sleep(6 * (attempt + 1))
                     continue
                 if not r.ok:

@@ -199,3 +199,74 @@ export async function brokerOrders(): Promise<BrokerOrder[]> {
   const r = await sql`select value from kv where key = 'broker_orders'`;
   return (r[0]?.value as BrokerOrder[]) ?? [];
 }
+
+export type NewsRow = {
+  id: number; at: string; source: string; symbol: string; title: string; url: string;
+  verdict: string; note: string; strength: number | null;
+};
+export type NewsShow = "all" | "picked" | "out" | "filtered" | "waiting";
+export const NEWS_SHOW: Record<NewsShow, { label: string; statuses: string[] }> = {
+  all: { label: "All", statuses: ["new", "filtered", "triaged_out", "material", "decided"] },
+  picked: { label: "Picked up by AI", statuses: ["material", "decided"] },
+  out: { label: "Not material", statuses: ["triaged_out"] },
+  filtered: { label: "Filtered by rules", statuses: ["filtered"] },
+  waiting: { label: "Waiting", statuses: ["new"] },
+};
+export const NEWS_PAGE = 50;
+
+function newsVerdict(r: Record<string, unknown>): [string, string] {
+  const t = (r.triage ?? {}) as Record<string, unknown>;
+  switch (r.status) {
+    case "decided":
+      if (r.action === "buy") return ["Bought", (r.reason as string) || (t.why as string) || ""];
+      if (r.action === "skip") return ["Passed", (r.skip_reason as string) || (t.why as string) || ""];
+      if (r.action === "sell") return ["Sold", (t.why as string) || ""];
+      return [t.direction === "down" ? "Negative" : "Positive", (t.why as string) || ""];
+    case "material":
+      return [t.direction === "up" ? "Positive" : t.direction === "down" ? "Negative" : "Unclear", (t.why as string) || ""];
+    case "triaged_out": return ["Not material", (t.why as string) || ""];
+    case "filtered": return ["Filtered", (t.filter as string) || "dropped by the news filters"];
+    default: return ["Waiting", "queued for the AI screen"];
+  }
+}
+
+/** Every news item from the past 3 days, with what the system did with it. */
+export async function allNews(show: NewsShow, sort: "new" | "strong", page: number) {
+  if (DEMO) {
+    const rows: NewsRow[] = demoFeed.map((f) => ({ id: f.id, at: f.at, source: "benzinga", symbol: f.symbol, title: f.title,
+      url: f.url, verdict: f.verdict, note: f.why, strength: 0.7 }));
+    return { rows, counts: { all: rows.length, picked: rows.length, out: 0, filtered: 0, waiting: 0 } as Record<NewsShow, number>, total: rows.length };
+  }
+  const statuses = NEWS_SHOW[show].statuses;
+  const offset = Math.max(0, page - 1) * NEWS_PAGE;
+  const [rows, counts] = await Promise.all([
+    sql`select n.id, coalesce(n.published_at, n.fetched_at) as at, n.source_key, n.symbols, n.title, n.url, n.status, n.triage,
+          d.action, d.skip_reason, d.reason
+        from news_items n
+        left join lateral (select action, skip_reason, reason from decisions d
+                           where n.id = any(d.news_ids) and not d.dry_run order by d.id desc limit 1) d on true
+        where coalesce(n.published_at, n.fetched_at) > now() - interval '3 days' and n.status = any(${statuses})
+        order by case when ${sort} = 'strong' then coalesce((n.triage->>'strength')::float, -1) end desc nulls last,
+                 coalesce(n.published_at, n.fetched_at) desc
+        limit ${NEWS_PAGE} offset ${offset}`,
+    sql`select status, count(*)::int as n from news_items
+        where coalesce(published_at, fetched_at) > now() - interval '3 days' group by status`,
+  ]);
+  const by: Record<string, number> = Object.fromEntries(counts.map((c) => [c.status as string, Number(c.n)]));
+  const tally = {} as Record<NewsShow, number>;
+  for (const k of Object.keys(NEWS_SHOW) as NewsShow[]) tally[k] = NEWS_SHOW[k].statuses.reduce((s, st) => s + (by[st] ?? 0), 0);
+  return {
+    rows: rows.map((r): NewsRow => {
+      const t = (r.triage ?? {}) as Record<string, unknown>;
+      const [verdict, note] = newsVerdict(r);
+      return {
+        id: Number(r.id), at: new Date(r.at).toISOString(), source: r.source_key as string,
+        symbol: (t.symbol as string) || ((r.symbols as string[]) ?? [])[0] || "—",
+        title: r.title as string, url: r.url as string, verdict, note,
+        strength: typeof t.strength === "number" && (r.status === "material" || r.status === "decided") ? t.strength : null,
+      };
+    }),
+    counts: tally,
+    total: tally[show],
+  };
+}
