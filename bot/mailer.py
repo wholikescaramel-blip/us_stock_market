@@ -1,0 +1,131 @@
+"""Low-level email (Gmail / Google Workspace over IMAP + SMTP with an app password).
+
+Guardrails (agreed with the team):
+- Only mail FROM squad_1@ is ever read or acted on; the rest of the inbox is never touched.
+- The inbox is opened read-only, so nothing is marked read, moved or deleted.
+- Mail is only ever SENT to squad_1@: send() refuses any other recipient.
+"""
+from __future__ import annotations
+
+import email
+import imaplib
+import re
+import smtplib
+from datetime import date, datetime, timezone
+from email.message import EmailMessage, Message
+from email.utils import make_msgid, parseaddr, parsedate_to_datetime
+
+from .config import settings
+
+IMAP_HOST = "imap.gmail.com"
+SMTP_HOST = "smtp.gmail.com"
+
+
+class MailGuardError(RuntimeError):
+    pass
+
+
+def _domain() -> str:
+    return settings.mail_address.split("@")[-1] if "@" in settings.mail_address else "anchorline.local"
+
+
+def fetch_from(sender: str, since: date) -> list[Message]:
+    m = imaplib.IMAP4_SSL(IMAP_HOST)
+    try:
+        m.login(settings.mail_address, settings.mail_app_password)
+        m.select("INBOX", readonly=True)
+        typ, data = m.uid("search", None, f'(FROM "{sender}" SINCE {since.strftime("%d-%b-%Y")})')
+        if typ != "OK" or not data or not data[0]:
+            return []
+        out = []
+        for uid in data[0].split()[-50:]:  # newest 50 at most per run
+            typ, msg_data = m.uid("fetch", uid, "(BODY.PEEK[])")
+            if typ == "OK" and msg_data and isinstance(msg_data[0], tuple):
+                out.append(email.message_from_bytes(msg_data[0][1]))
+        return out
+    finally:
+        try:
+            m.logout()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def send(to: str, subject: str, text: str, html: str | None = None, in_reply_to: str | None = None,
+         references: str | None = None) -> str:
+    if to.strip().lower() != settings.report_to:
+        raise MailGuardError(f"refusing to send to {to}: the bot only writes to {settings.report_to}")
+    msg = EmailMessage()
+    msg["From"] = f"Anchorline Pilot <{settings.mail_address}>"
+    msg["To"] = to
+    msg["Subject"] = subject
+    msg_id = make_msgid(domain=_domain())
+    msg["Message-ID"] = msg_id
+    if in_reply_to:
+        msg["In-Reply-To"] = in_reply_to
+        msg["References"] = f"{references or ''} {in_reply_to}".strip()
+    msg.set_content(text)
+    if html:
+        msg.add_alternative(html, subtype="html")
+    with smtplib.SMTP(SMTP_HOST, 587, timeout=30) as s:
+        s.starttls()
+        s.login(settings.mail_address, settings.mail_app_password)
+        s.send_message(msg)
+    return msg_id
+
+
+# ---- parsing helpers ------------------------------------------------------
+
+def sender_address(msg: Message) -> str:
+    return parseaddr(msg.get("From", ""))[1].strip().lower()
+
+
+def received_at(msg: Message) -> datetime:
+    try:
+        dt = parsedate_to_datetime(msg.get("Date"))
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    except Exception:  # noqa: BLE001
+        return datetime.now(timezone.utc)
+
+
+def auth_failed(msg: Message) -> bool:
+    """True only if the receiving server explicitly says the sender failed SPF/DKIM/DMARC.
+    (Mail inside the same school domain often carries no such header; that is not a failure.)"""
+    res = " ".join(msg.get_all("Authentication-Results", []) or []).lower()
+    return bool(re.search(r"\b(dmarc|dkim|spf)=(fail|softfail)\b", res))
+
+
+def is_automated(msg: Message) -> bool:
+    auto = (msg.get("Auto-Submitted") or "no").lower()
+    subj = (msg.get("Subject") or "").lower()
+    return auto != "no" or any(w in subj for w in ("undeliverable", "delivery status", "out of office",
+                                                   "automatic reply", "mail delivery"))
+
+
+def body_text(msg: Message) -> str:
+    text = ""
+    if msg.is_multipart():
+        for part in msg.walk():
+            if part.get_content_type() == "text/plain" and "attachment" not in str(part.get("Content-Disposition")):
+                text = part.get_payload(decode=True).decode(part.get_content_charset() or "utf-8", "replace")
+                break
+        if not text:
+            for part in msg.walk():
+                if part.get_content_type() == "text/html":
+                    raw = part.get_payload(decode=True).decode(part.get_content_charset() or "utf-8", "replace")
+                    text = re.sub(r"<[^>]+>", " ", raw)
+                    break
+    else:
+        text = msg.get_payload(decode=True).decode(msg.get_content_charset() or "utf-8", "replace")
+    return text.strip()
+
+
+def new_part(text: str) -> str:
+    """Drop the quoted earlier conversation from a reply."""
+    lines = []
+    for line in text.splitlines():
+        if re.match(r"^\s*On .+wrote:\s*$", line) or line.strip().startswith("-----Original Message"):
+            break
+        if line.lstrip().startswith(">"):
+            continue
+        lines.append(line)
+    return "\n".join(lines).strip()

@@ -1,0 +1,235 @@
+"""Orders, exits, trims and reconciliation with the Alpaca paper account."""
+from __future__ import annotations
+
+import time
+from datetime import date, timedelta
+
+from . import learn, risk
+from .alpaca import Alpaca, AlpacaError
+from .config import settings
+from .timeutil import ET, exit_deadline, now_utc, parse_ts, today_et
+
+
+def spy_price(alp: Alpaca) -> float | None:
+    try:
+        return alp.last_price("SPY")
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def trading_days(alp: Alpaca, start: date, days: int = 20) -> list[date]:
+    cal = alp.calendar(start, start + timedelta(days=days))
+    return [date.fromisoformat(c["date"]) for c in cal]
+
+
+def enter(db, alp: Alpaca, *, symbol: str, sizing: risk.Sizing, reason: str, urls: list[str],
+          source_key: str, confidence: float, score: float, rules: dict, rules_version: int,
+          decision_id: int) -> int:
+    deadline = exit_deadline(today_et(), trading_days(alp, today_et()), rules["max_hold_days"])
+    trade_id = db.insert("trades", {
+        "symbol": symbol, "qty": sizing.qty, "status": "dry_run" if settings.dry_run else "pending",
+        "take_profit": sizing.take_profit, "stop_loss": sizing.stop_loss, "exit_deadline": deadline,
+        "reason": reason, "news_urls": urls, "source_key": source_key, "confidence": confidence,
+        "score": score, "rules_version": rules_version, "decision_id": decision_id,
+        "dry_run": settings.dry_run, "entry_submitted_at": now_utc(),
+    })
+    if settings.dry_run:
+        return trade_id
+    payload = {
+        "symbol": symbol, "qty": str(sizing.qty), "side": "buy", "type": "market",
+        "time_in_force": "gtc", "order_class": "bracket",
+        "take_profit": {"limit_price": f"{sizing.take_profit:.2f}"},
+        "stop_loss": {"stop_price": f"{sizing.stop_loss:.2f}"},
+        "client_order_id": f"anch-{trade_id}-entry-{int(time.time())}",
+    }
+    try:
+        order, rid = alp.submit(payload)
+    except AlpacaError as e:
+        db.update("trades", trade_id, {"status": "cancelled", "exit_reason": f"order rejected: {e.body[:200]}",
+                                       "entry_request_id": e.request_id})
+        db.insert("orders", {"trade_id": trade_id, "request_id": e.request_id, "kind": "entry", "symbol": symbol,
+                             "side": "buy", "qty": sizing.qty, "payload": payload, "status": "rejected"})
+        return trade_id
+    db.update("trades", trade_id, {"entry_order_id": order["id"], "entry_request_id": rid})
+    db.insert("orders", {"trade_id": trade_id, "alpaca_order_id": order["id"], "request_id": rid, "kind": "entry",
+                         "symbol": symbol, "side": "buy", "qty": sizing.qty, "payload": payload,
+                         "status": order.get("status")})
+    return trade_id
+
+
+def close_trade(db, alp: Alpaca, trade: dict, reason: str) -> bool:
+    if settings.dry_run or trade.get("dry_run"):
+        return False
+    try:
+        order, rid = alp.close_position(trade["symbol"])
+    except AlpacaError as e:
+        if e.status == 404:  # position already gone (e.g. stop-loss filled)
+            return False
+        raise
+    db.update("trades", trade["id"], {"exit_order_id": order.get("id"), "exit_reason": reason})
+    db.insert("orders", {"trade_id": trade["id"], "alpaca_order_id": order.get("id"), "request_id": rid,
+                         "kind": "exit", "symbol": trade["symbol"], "side": "sell", "qty": order.get("qty"),
+                         "payload": {"reason": reason}, "status": order.get("status")})
+    return True
+
+
+def _exit_reason_from_legs(alp: Alpaca, trade: dict) -> str:
+    if trade.get("exit_reason"):
+        return trade["exit_reason"]
+    try:
+        parent = alp.order(trade["entry_order_id"])
+    except AlpacaError:
+        return "external"
+    for leg in parent.get("legs") or []:
+        if leg.get("status") == "filled":
+            return "take_profit" if leg.get("type") == "limit" else "stop_loss"
+    return "protective_order"
+
+
+def reconcile(db, alp: Alpaca) -> dict:
+    """Bring the trades table in line with what actually happened at the broker."""
+    changed = {"opened": 0, "closed": 0, "cancelled": 0, "learned": []}
+    held = {p["symbol"]: p for p in alp.positions()}
+
+    for t in db.all("select * from trades where status = 'pending' and entry_order_id is not null"):
+        o = alp.order(t["entry_order_id"])
+        filled = float(o.get("filled_qty") or 0)
+        if o["status"] == "filled" or (o["status"] in ("canceled", "expired") and filled > 0):
+            db.update("trades", t["id"], {
+                "status": "open", "qty": filled, "entry_price": float(o["filled_avg_price"]),
+                "entry_time": parse_ts(o.get("filled_at")), "spy_entry": spy_price(alp)})
+            changed["opened"] += 1
+        elif o["status"] in ("canceled", "expired", "rejected"):
+            db.update("trades", t["id"], {"status": "cancelled", "exit_reason": f"entry {o['status']}"})
+            changed["cancelled"] += 1
+
+    for t in db.all("select * from trades where status = 'open'"):
+        if t["symbol"] in held:
+            continue
+        sells = _sell_fills(alp, t)
+        if not sells:
+            continue  # fills not visible yet; try next tick
+        qty = sum(q for q, _, _ in sells)
+        exit_price = sum(q * p for q, p, _ in sells) / qty
+        entry = float(t["entry_price"])
+        ret = (exit_price / entry - 1) * 100
+        spy_exit = spy_price(alp)
+        spy_ret = ((spy_exit / float(t["spy_entry"]) - 1) * 100) if spy_exit and t["spy_entry"] else None
+        db.update("trades", t["id"], {
+            "status": "closed", "exit_price": round(exit_price, 4), "exit_time": max(ts for _, _, ts in sells),
+            "exit_reason": _exit_reason_from_legs(alp, t),
+            "pnl": round(sum(q * p for q, p, _ in sells) - float(t["qty"]) * entry, 2),
+            "return_pct": round(ret, 3), "spy_exit": spy_exit,
+            "spy_return_pct": round(spy_ret, 3) if spy_ret is not None else None,
+        })
+        changed["closed"] += 1
+        res = learn.update_trust(db, db.one("select * from trades where id = %s", t["id"]))
+        if res:
+            changed["learned"].append(res)
+    return changed
+
+
+def _sell_fills(alp: Alpaca, t: dict) -> list[tuple[float, float, object]]:
+    after = (t["entry_time"] - timedelta(seconds=1)).isoformat() if t["entry_time"] else None
+    need = float(t["qty"])
+    out = []
+    for f in alp.fills(after=after):
+        if f.get("symbol") != t["symbol"] or f.get("side") not in ("sell", "sell_short"):
+            continue
+        q = min(float(f["qty"]), need)
+        out.append((q, float(f["price"]), parse_ts(f.get("transaction_time"))))
+        need -= q
+        if need <= 1e-9:
+            break
+    return out if need <= 1e-9 else []
+
+
+def forced_exits(db, alp: Alpaca, rules: dict) -> list[str]:
+    """Run near the close: sell anything at its holding limit, or everything at the pilot's end."""
+    today = today_et()
+    days = trading_days(alp, today - timedelta(days=14), 30)
+    end = rules.get("pilot_end_date")
+    closed = []
+    for t in db.all("select * from trades where status = 'open'"):
+        entry_day = (t["entry_time"] or t["entry_submitted_at"]).astimezone(ET).date()
+        deadline = min(exit_deadline(entry_day, days, rules["max_hold_days"]), t["exit_deadline"] or date.max)
+        reason = None
+        if end and today >= date.fromisoformat(end):
+            reason = "pilot_end"
+        elif today >= deadline:
+            reason = "time_limit"
+        if reason and close_trade(db, alp, t, reason):
+            closed.append(f"{t['symbol']} ({reason})")
+    return closed
+
+
+def trims(db, alp: Alpaca, rules: dict, equity: float) -> list[str]:
+    """If a winner grows above the cap, sell the excess and re-protect the rest (brief: no stock > 10%)."""
+    done = []
+    if settings.dry_run:
+        return done
+    for p in alp.positions():
+        mv, price = float(p["market_value"]), float(p["current_price"])
+        n = risk.trim_qty(mv, price, equity, rules)
+        if n <= 0:
+            continue
+        t = db.one("select * from trades where status = 'open' and symbol = %s", p["symbol"])
+        alp.cancel_open_orders(p["symbol"])
+        o, rid = alp.submit({"symbol": p["symbol"], "qty": str(n), "side": "sell", "type": "market",
+                             "time_in_force": "day"})
+        db.insert("orders", {"trade_id": t["id"] if t else None, "alpaca_order_id": o["id"], "request_id": rid,
+                             "kind": "trim", "symbol": p["symbol"], "side": "sell", "qty": n,
+                             "payload": {"reason": "above per-stock cap"}, "status": o.get("status")})
+        done.append(f"{p['symbol']} -{n}")
+    if done:
+        time.sleep(2)
+        ensure_protection(db, alp)
+    return done
+
+
+def ensure_protection(db, alp: Alpaca) -> list[str]:
+    """Every open position must have a stop-loss and take-profit order at the broker."""
+    fixed = []
+    if settings.dry_run:
+        return fixed
+    held = {p["symbol"]: p for p in alp.positions()}
+    for t in db.all("select * from trades where status = 'open'"):
+        p = held.get(t["symbol"])
+        if not p:
+            continue
+        open_sells = [o for o in alp.orders("open", symbols=t["symbol"], nested=False) if o["side"] == "sell"]
+        if open_sells:
+            continue
+        qty = int(float(p["qty_available"] if p.get("qty_available") else p["qty"]))
+        if qty <= 0:
+            continue
+        try:
+            o, rid = alp.submit({
+                "symbol": t["symbol"], "qty": str(qty), "side": "sell", "type": "limit",
+                "time_in_force": "gtc", "order_class": "oco",
+                "take_profit": {"limit_price": f"{float(t['take_profit']):.2f}"},
+                "stop_loss": {"stop_price": f"{float(t['stop_loss']):.2f}"},
+            })
+            db.insert("orders", {"trade_id": t["id"], "alpaca_order_id": o["id"], "request_id": rid,
+                                 "kind": "protect", "symbol": t["symbol"], "side": "sell", "qty": qty,
+                                 "payload": {"oco": True}, "status": o.get("status")})
+            fixed.append(t["symbol"])
+        except AlpacaError as e:
+            # price already beyond a level: close instead of leaving it unprotected
+            if e.status == 422:
+                close_trade(db, alp, t, "stop_loss" if float(p["current_price"]) <= float(t["stop_loss"]) else "take_profit")
+                fixed.append(f"{t['symbol']} closed")
+    return fixed
+
+
+def snapshot_equity(db, alp: Alpaca) -> dict:
+    acct = alp.account()
+    positions = [{"symbol": p["symbol"], "qty": float(p["qty"]), "market_value": float(p["market_value"]),
+                  "avg_entry_price": float(p["avg_entry_price"]), "current_price": float(p["current_price"]),
+                  "unrealized_pl": float(p["unrealized_pl"]), "unrealized_plpc": float(p["unrealized_plpc"])}
+                 for p in alp.positions()]
+    row = {"equity": float(acct["equity"]), "cash": float(acct["cash"]),
+           "long_value": float(acct.get("long_market_value") or 0), "spy_price": spy_price(alp),
+           "positions": {"items": positions}}
+    db.insert("equity_snapshots", row)
+    return acct
