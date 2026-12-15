@@ -2,8 +2,10 @@ import { NumberTicker } from "@/components/NumberTicker";
 import { ReturnChart } from "@/components/ReturnChart";
 import { Shell } from "@/components/Shell";
 import { TradeList } from "@/components/Trades";
-import { costs, decisions, health, inbox, portfolio, rules, sources, trades, tradeStats } from "@/lib/data";
-import { SOURCE_LABEL, dateOnly, day, host, money, pct, time, tone } from "@/lib/fmt";
+import { Feed } from "@/components/Feed";
+import { Spark } from "@/components/Spark";
+import { costs, decisions, health, inbox, newsFeed, portfolio, rules, sources, trades, tradeStats } from "@/lib/data";
+import { SOURCE_LABEL, dateOnly, day, host, money, pct, signedMoney, time, tone } from "@/lib/fmt";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Karthik · Anchorline" };
@@ -26,37 +28,43 @@ const ACTION: Record<string, string> = {
 };
 
 export default async function Karthik() {
-  const [p, all, skipped, src, r, mails, cost, hl] = await Promise.all([
-    portfolio(), trades(), decisions(), sources(), rules(), inbox(), costs(), health(),
+  const [p, all, skipped, src, r, mails, cost, hl, feed] = await Promise.all([
+    portfolio(), trades(), decisions(), sources(), rules(), inbox(), costs(), health(), newsFeed(6),
   ]);
+  const todayET = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  const today = cost.find((c) => c.d === todayET);
   const st = tradeStats(all);
-  const todayCost = cost[0];
   const cur = (r.current?.rules ?? {}) as Record<string, unknown>;
 
   return (
     <Shell active="karthik" updated={p.updated}>
-      <section className="hero">
-        <div className="rise">
-          <div className="eyebrow">Portfolio value</div>
-          <div className="hero-num" style={{ marginTop: 12 }}><NumberTicker value={p.equity} /></div>
+      <section className="lead">
+        <div className="card rise">
+          <div className="card-head"><span className="k">Portfolio value</span><span className="small">S&amp;P 500 {pct(p.spyRet)}</span></div>
+          <div className="hero-num"><NumberTicker value={p.equity} /></div>
           <div className="delta">
             <span className={tone(p.ret)}>{pct(p.ret)}</span>
-            <span className="small">since start · S&amp;P 500 {pct(p.spyRet)}</span>
+            <span className="small">{signedMoney(p.equity - p.start)} since start</span>
           </div>
+          <div className="spark"><Spark points={p.points} /></div>
         </div>
-        <div className="hero-side rise" style={{ ["--d" as string]: 1 }}>
-          <div className="stat"><div className="eyebrow">Completed trades</div><div className="v">{st.completed}<span className="small"> / 20</span></div></div>
-          <div className="stat"><div className="eyebrow">Open positions</div><div className="v">{p.positions.length}</div></div>
-          <div className="stat"><div className="eyebrow">Cash</div><div className="v">{((p.cash / p.equity) * 100).toFixed(0)}%</div></div>
-          <div className="stat">
-            <div className="eyebrow">Running cost today</div>
-            <div className="v">$0.00</div>
-            <div className="small">{todayCost ? `${Number(todayCost.calls)} AI calls · $${Number(todayCost.usd).toFixed(3)} at paid rates` : "No AI calls yet"}</div>
-          </div>
+        <div className="card rise" style={{ ["--d" as string]: 1 }}>
+          <div className="card-head"><h2>Latest news</h2><span className="k">Screened by AI</span></div>
+          <Feed items={feed} />
         </div>
       </section>
 
-      <section className="card rise" style={{ ["--d" as string]: 2 }}>
+      <section className="tiles rise" style={{ ["--d" as string]: 2 }}>
+        <div className="tile"><div className="k">Completed trades</div><div className="v">{st.completed}<small>of 20</small></div></div>
+        <div className="tile"><div className="k">Open positions</div><div className="v">{p.positions.length}<small>max 10</small></div></div>
+        <div className="tile"><div className="k">Cash</div><div className="v">{((p.cash / p.equity) * 100).toFixed(0)}%<small>{money(p.cash)}</small></div></div>
+        <div className="tile">
+          <div className="k">Running cost today</div>
+          <div className="v">$0.00<small>{today ? `≈ $${Number(today.usd).toFixed(3)} at paid rates` : "free tiers"}</small></div>
+        </div>
+      </section>
+
+      <section className="card section rise" style={{ ["--d" as string]: 3 }}>
         <div className="section-head"><h2>Return since start</h2></div>
         <ReturnChart points={p.points} />
       </section>
@@ -152,25 +160,26 @@ export default async function Karthik() {
         </div>
       </section>
 
-      <section className="section">
-        <div className="section-head"><h2>Cost of running</h2><span className="small">Free tiers: actual cost is $0. Paid-rate figure shown for comparison.</span></div>
-        <div className="rows">
-          <div className="row head" style={{ gridTemplateColumns: "1fr 1fr 1fr 1fr 1fr" }}>
-            <span>Day (US)</span><span className="num">AI calls</span><span className="num hide-sm">Tokens</span><span className="num">Actual</span><span className="num">At paid rates</span>
-          </div>
-          {cost.length ? cost.map((c) => (
-            <div className="row" key={c.d} style={{ gridTemplateColumns: "1fr 1fr 1fr 1fr 1fr" }}>
-              <span>{dateOnly(c.d)}</span>
-              <span className="num">{Number(c.calls)}</span>
-              <span className="num hide-sm">{Number(c.tokens).toLocaleString()}</span>
-              <span className="num">$0.00</span>
-              <span className="num">${Number(c.usd).toFixed(3)}</span>
-            </div>
-          )) : <div className="empty">No AI calls yet.</div>}
+      <section className="section card">
+        <div className="small" style={{ marginBottom: 10 }}>
+          Last successful run {time(hl?.last_ok ?? null)} · {Number(hl?.runs ?? 0)} runs and {Number(hl?.fails ?? 0)} failures in the last 24 hours
         </div>
-        <p className="small" style={{ marginTop: 12 }}>
-          System: last successful run {time(hl?.last_ok ?? null)} · {Number(hl?.runs ?? 0)} runs and {Number(hl?.fails ?? 0)} failures in the last 24 hours.
-        </p>
+        <details className="fold">
+          <summary>Running cost by day</summary>
+          <div className="rows" style={{ borderRadius: 12 }}>
+            <div className="row head" style={{ gridTemplateColumns: "1fr 1fr 1fr 1fr" }}>
+              <span>Day (US)</span><span className="num">AI calls</span><span className="num">Actual</span><span className="num">At paid rates</span>
+            </div>
+            {cost.length ? cost.map((c) => (
+              <div className="row" key={c.d} style={{ gridTemplateColumns: "1fr 1fr 1fr 1fr" }}>
+                <span>{dateOnly(c.d)}</span>
+                <span className="num">{Number(c.calls)}</span>
+                <span className="num">$0.00</span>
+                <span className="num">${Number(c.usd).toFixed(3)}</span>
+              </div>
+            )) : <div className="empty">No AI calls yet.</div>}
+          </div>
+        </details>
       </section>
     </Shell>
   );

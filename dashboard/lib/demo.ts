@@ -1,5 +1,5 @@
 // Local design preview only (DEMO=1). Never used in production; every page shows a "Demo data" banner.
-import type { Point, Position, Trade } from "./data";
+import type { FeedItem, Point, Position, Trade } from "./data";
 
 export const DEMO = process.env.DEMO === "1";
 
@@ -61,4 +61,12 @@ export const demoSkipped = [
   { id: 1, created_at: "2026-12-17T15:00:00Z", symbol: "JNJ", skip_reason: "Phase 1 data for a niche drug is unlikely to move a company this large.", primary_url: "https://www.benzinga.com/x" },
   { id: 2, created_at: "2026-12-17T15:00:00Z", symbol: "AAPG", skip_reason: "Early-stage trial results; the score of 0.25 is below the bar of 0.45.", primary_url: "https://www.benzinga.com/y" },
   { id: 3, created_at: "2026-12-17T15:00:00Z", symbol: "CIIT", skip_reason: "News is not clearly positive (long-only pilot).", primary_url: "https://www.benzinga.com/z" },
+];
+
+export const demoFeed: FeedItem[] = [
+  { id: 1, at: "2026-12-17T14:32:00Z", symbol: "WM", why: "Dividend up 9.3% and a new $3B buyback", title: "", url: "https://www.benzinga.com/x", verdict: "Bought" },
+  { id: 2, at: "2026-12-17T14:05:00Z", symbol: "NKE", why: "Raised full-year guidance on holiday orders", title: "", url: "https://www.sec.gov/x", verdict: "Bought" },
+  { id: 3, at: "2026-12-17T13:50:00Z", symbol: "JNJ", why: "Phase 1 data for a niche drug", title: "", url: "https://www.benzinga.com/y", verdict: "Passed" },
+  { id: 4, at: "2026-12-17T13:20:00Z", symbol: "NIVF", why: "Registered direct offering, dilution", title: "", url: "https://www.benzinga.com/z", verdict: "Negative" },
+  { id: 5, at: "2026-12-17T12:58:00Z", symbol: "CIIT", why: "Partnership terms not disclosed", title: "", url: "https://www.benzinga.com/w", verdict: "Unclear" },
 ];

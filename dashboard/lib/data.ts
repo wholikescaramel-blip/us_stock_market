@@ -1,6 +1,6 @@
 import "server-only";
 import { neon } from "@neondatabase/serverless";
-import { DEMO, demoPortfolio, demoSkipped, demoTrades } from "./demo";
+import { DEMO, demoFeed, demoPortfolio, demoSkipped, demoTrades } from "./demo";
 
 const sql = neon(process.env.DATABASE_URL ?? "");
 
@@ -163,4 +163,26 @@ export async function health() {
 export async function families() {
   const rows = await sql`select slug, name, share_pct from families order by share_pct desc`;
   return rows.map((r) => ({ slug: r.slug as string, name: r.name as string, share: Number(r.share_pct) }));
+}
+
+export type FeedItem = { id: number; at: string; symbol: string; why: string; title: string; url: string; verdict: string };
+
+/** Latest news the AI judged material, with what the system did about it. */
+export async function newsFeed(limit = 6): Promise<FeedItem[]> {
+  if (DEMO) return demoFeed;
+  const rows = await sql`select n.id, coalesce(n.published_at, n.fetched_at) as at, n.title, n.url,
+      n.triage->>'symbol' as symbol, n.triage->>'why' as why, n.triage->>'direction' as direction,
+      (select d.action from decisions d where n.id = any(d.news_ids) and not d.dry_run order by d.id desc limit 1) as action
+    from news_items n where n.status in ('material', 'decided')
+    order by coalesce(n.published_at, n.fetched_at) desc limit ${limit}`;
+  return rows.map((r) => ({
+    id: Number(r.id),
+    at: new Date(r.at).toISOString(),
+    symbol: (r.symbol as string) || "—",
+    why: (r.why as string) || (r.title as string),
+    title: r.title as string,
+    url: r.url as string,
+    verdict: r.action === "buy" ? "Bought" : r.action === "skip" ? "Passed"
+      : r.direction === "up" ? "Positive" : r.direction === "down" ? "Negative" : "Unclear",
+  }));
 }
