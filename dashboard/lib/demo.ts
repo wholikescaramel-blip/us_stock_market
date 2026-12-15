@@ -1,5 +1,5 @@
 // Local design preview only (DEMO=1). Never used in production; every page shows a "Demo data" banner.
-import type { FeedItem, Point, Position, Trade } from "./data";
+import type { BrokerOrder, FeedItem, Point, Position, Trade } from "./data";
 
 export const DEMO = process.env.DEMO === "1";
 
@@ -69,4 +69,16 @@ export const demoFeed: FeedItem[] = [
   { id: 3, at: "2026-12-17T13:50:00Z", symbol: "JNJ", why: "Phase 1 data for a niche drug", title: "", url: "https://www.benzinga.com/y", verdict: "Passed" },
   { id: 4, at: "2026-12-17T13:20:00Z", symbol: "NIVF", why: "Registered direct offering, dilution", title: "", url: "https://www.benzinga.com/z", verdict: "Negative" },
   { id: 5, at: "2026-12-17T12:58:00Z", symbol: "CIIT", why: "Partnership terms not disclosed", title: "", url: "https://www.benzinga.com/w", verdict: "Unclear" },
+];
+
+const o = (x: Partial<BrokerOrder>): BrokerOrder => ({ id: Math.random().toString(36).slice(2), parent: null, symbol: "", side: "buy", type: "market",
+  order_class: "bracket", qty: 0, filled_qty: 0, limit_price: null, stop_price: null, filled_avg_price: null, status: "filled",
+  submitted_at: "2026-12-17T14:40:00Z", filled_at: "2026-12-17T14:40:01Z", ...x });
+export const demoOrders: BrokerOrder[] = [
+  o({ id: "a", symbol: "WM", qty: 31, filled_qty: 31, filled_avg_price: 239.1 }),
+  o({ parent: "a", symbol: "WM", side: "sell", type: "limit", qty: 31, limit_price: 253.45, status: "new", filled_at: null }),
+  o({ parent: "a", symbol: "WM", side: "sell", type: "stop", qty: 31, stop_price: 229.54, status: "held", filled_at: null }),
+  o({ id: "b", symbol: "AVGO", qty: 19, filled_qty: 19, filled_avg_price: 401.2, submitted_at: "2026-12-15T14:50:00Z", filled_at: "2026-12-15T14:50:01Z" }),
+  o({ parent: "b", symbol: "AVGO", side: "sell", type: "limit", qty: 19, filled_qty: 19, limit_price: 425.27, filled_avg_price: 425.3, submitted_at: "2026-12-15T14:50:00Z", filled_at: "2026-12-16T18:20:00Z" }),
+  o({ parent: "b", symbol: "AVGO", side: "sell", type: "stop", qty: 19, stop_price: 385.15, status: "canceled", submitted_at: "2026-12-15T14:50:00Z", filled_at: null }),
 ];

@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation";
-import { FamilyPicker } from "@/components/FamilyPicker";
 import { NumberTicker } from "@/components/NumberTicker";
 import { ReturnChart } from "@/components/ReturnChart";
 import { Shell } from "@/components/Shell";
@@ -24,7 +23,7 @@ export default async function Family({ params }: { params: Promise<{ slug: strin
     <Shell active="family" updated={p.updated}>
       <section className="rise" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap", marginBottom: 18 }}>
         <h1 className="serif" style={{ fontSize: 30 }}>{fam.name}</h1>
-        <FamilyPicker families={fams} current={slug} />
+        <span className="chip">Family view · {fam.share}% of the portfolio</span>
       </section>
 
       <section className="lead">

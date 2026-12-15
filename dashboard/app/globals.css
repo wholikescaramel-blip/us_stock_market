@@ -173,3 +173,16 @@ details.fold[open] summary { margin-bottom: 10px; }
   .tiles { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 600px) { .feed-item .why { white-space: normal; } .feed-item { grid-template-columns: 48px 1fr auto; } }
+
+a.row:hover { text-decoration: none; background: #f7f4ec; }
+.orders .leg { padding-left: 18px; color: var(--ink-2); }
+.orders .short { display: none; }
+@media (max-width: 860px) {
+  .orders .row { grid-template-columns: 50px minmax(0,1fr) 86px 76px !important; gap: 8px; }
+  .orders .leg { padding-left: 6px; }
+  .orders .long { display: none; }
+  .orders .short { display: inline; }
+  .trades .row { grid-template-columns: 52px minmax(0,1fr) 62px 12px !important; }
+  .trades .chip { white-space: normal; }
+  .orders .chip { font-size: 10.5px !important; padding: 1px 6px !important; }
+}

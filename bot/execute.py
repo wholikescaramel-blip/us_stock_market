@@ -232,4 +232,31 @@ def snapshot_equity(db, alp: Alpaca) -> dict:
            "long_value": float(acct.get("long_market_value") or 0), "spy_price": spy_price(alp),
            "positions": {"items": positions}}
     db.insert("equity_snapshots", row)
+    try:
+        db.kv_set("broker_orders", broker_orders(alp))
+    except Exception as e:  # the mirror is for the dashboard only; never block a tick on it
+        print("broker order mirror failed:", e)
     return acct
+
+
+def _order_row(o: dict, parent: str | None = None) -> dict:
+    num = lambda v: float(v) if v not in (None, "") else None
+    return {
+        "id": o["id"], "parent": parent, "symbol": o.get("symbol"), "side": o.get("side"),
+        "type": o.get("type"), "order_class": o.get("order_class") or "simple",
+        "qty": num(o.get("qty")), "filled_qty": num(o.get("filled_qty")),
+        "limit_price": num(o.get("limit_price")), "stop_price": num(o.get("stop_price")),
+        "filled_avg_price": num(o.get("filled_avg_price")), "status": o.get("status"),
+        "submitted_at": o.get("submitted_at"), "filled_at": o.get("filled_at"),
+        "client_order_id": o.get("client_order_id"),
+    }
+
+
+def broker_orders(alp: Alpaca, limit: int = 100) -> list[dict]:
+    """Exactly what the paper account shows: every order (newest first), with bracket legs flattened."""
+    out = []
+    for o in alp.orders(status="all", nested=True, limit=limit):
+        out.append(_order_row(o))
+        for leg in o.get("legs") or []:
+            out.append(_order_row(leg, parent=o["id"]))
+    return out

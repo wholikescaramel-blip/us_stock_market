@@ -1,6 +1,6 @@
 import "server-only";
 import { neon } from "@neondatabase/serverless";
-import { DEMO, demoFeed, demoPortfolio, demoSkipped, demoTrades } from "./demo";
+import { DEMO, demoFeed, demoOrders, demoPortfolio, demoSkipped, demoTrades } from "./demo";
 
 const sql = neon(process.env.DATABASE_URL ?? "");
 
@@ -185,4 +185,17 @@ export async function newsFeed(limit = 6): Promise<FeedItem[]> {
     verdict: r.action === "buy" ? "Bought" : r.action === "skip" ? "Passed"
       : r.direction === "up" ? "Positive" : r.direction === "down" ? "Negative" : "Unclear",
   }));
+}
+
+export type BrokerOrder = {
+  id: string; parent: string | null; symbol: string; side: string; type: string; order_class: string;
+  qty: number | null; filled_qty: number | null; limit_price: number | null; stop_price: number | null;
+  filled_avg_price: number | null; status: string; submitted_at: string | null; filled_at: string | null;
+};
+
+/** Mirror of the Alpaca paper account's order list, saved by the bot at every snapshot. */
+export async function brokerOrders(): Promise<BrokerOrder[]> {
+  if (DEMO) return demoOrders;
+  const r = await sql`select value from kv where key = 'broker_orders'`;
+  return (r[0]?.value as BrokerOrder[]) ?? [];
 }

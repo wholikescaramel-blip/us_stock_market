@@ -39,7 +39,7 @@ class Settings:
     report_to: str = field(default_factory=lambda: _env("REPORT_TO", "squad_1@pg27.mesaschool.co").lower())
     inbox_since: str = field(default_factory=lambda: _env("INBOX_SINCE"))  # YYYY-MM-DD; older mail is ignored
     database_url: str = field(default_factory=lambda: _env("DATABASE_URL"))
-    dashboard_url: str = field(default_factory=lambda: _env("DASHBOARD_URL"))
+    dashboard_url: str = field(default_factory=lambda: _env("DASHBOARD_URL") or "https://anchorline-pilot-lemon.vercel.app/karthik")
     sec_user_agent: str = field(
         default_factory=lambda: _env("SEC_USER_AGENT", "AnchorlinePilot/1.0 (student research project)")
     )

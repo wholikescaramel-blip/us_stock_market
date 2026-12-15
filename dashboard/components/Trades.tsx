@@ -14,7 +14,7 @@ const COLS = "84px 1fr 120px 110px 24px";
 export function TradeList({ trades, detailed = true }: { trades: Trade[]; detailed?: boolean }) {
   if (!trades.length) return <div className="rows"><div className="empty">No trades yet. Every trade will appear here with its reason and news.</div></div>;
   return (
-    <div className="rows">
+    <div className="rows trades">
       <div className="row head" style={{ gridTemplateColumns: COLS }}>
         <span>Stock</span>
         <span>Status</span>
