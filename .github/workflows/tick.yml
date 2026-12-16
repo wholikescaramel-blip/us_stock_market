@@ -32,7 +32,9 @@ jobs:
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          REPORT_TO: squad_1@pg27.mesaschool.co
+          # Karthik's address (the only sender the bot acts on and the only recipient). A repo variable
+          # REPORT_TO_OVERRIDE can point it at a test mailbox; delete the variable to go back to squad_1@.
+          REPORT_TO: ${{ vars.REPORT_TO_OVERRIDE || 'squad_1@pg27.mesaschool.co' }}
           DASHBOARD_URL: ${{ vars.DASHBOARD_URL }}
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
           DRY_RUN: ${{ vars.DRY_RUN }}
