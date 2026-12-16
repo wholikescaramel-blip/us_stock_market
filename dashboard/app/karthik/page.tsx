@@ -154,7 +154,7 @@ export default async function Karthik() {
               <div style={{ marginTop: 18, borderTop: "1px solid var(--line-2)", paddingTop: 14, display: "grid", gap: 8 }}>
                 {r.history.map((h) => (
                   <div key={h.version} className="small">
-                    <b style={{ color: "var(--ink)", fontWeight: 500 }}>v{h.version}</b> · {time(h.created_at)} · {((h.changed as { lines?: string[] })?.lines ?? []).join("; ")}
+                    <b style={{ color: "var(--ink)", fontWeight: 500 }}>v{h.version}</b> · {time(h.created_at)} · {((h.changed as { lines?: string[] })?.lines ?? []).join("; ")}{h.source === "operator" ? ` (operator change: ${h.note})` : ""}
                   </div>
                 ))}
               </div>

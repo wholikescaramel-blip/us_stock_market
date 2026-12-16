@@ -6,6 +6,7 @@ schema, and code checks every field (e.g. the ticker must be one the news item i
 from __future__ import annotations
 
 import json
+import time
 from collections import defaultdict
 
 from psycopg.types.json import Jsonb
@@ -16,6 +17,10 @@ from .config import settings
 from .timeutil import now_et
 
 TRIAGE_BATCH = 25
+# Fresh news runs to several hundred items a day; screen up to this many per run, newest first,
+# but stop after TRIAGE_SECONDS so a slow (overloaded) model never makes the run time out.
+TRIAGE_LIMIT = 200
+TRIAGE_SECONDS = 300
 MAX_DECIDE_PER_TICK = 4
 
 TRIAGE_SYSTEM = """You screen news for a cautious, news-driven US stock pilot that holds positions
@@ -79,9 +84,12 @@ def price_screen(db, alp: Alpaca, rules: dict) -> dict:
 
 def triage(db, llm: Gemini) -> dict:
     rows = db.all("select id, source_key, title, summary, symbols, published_at from news_items "
-                  "where status = 'new' order by published_at desc nulls last limit 75")
+                  "where status = 'new' order by published_at desc nulls last limit %s", TRIAGE_LIMIT)
     done = 0
+    started = time.monotonic()
     for i in range(0, len(rows), TRIAGE_BATCH):
+        if time.monotonic() - started > TRIAGE_SECONDS:
+            break
         batch = rows[i:i + TRIAGE_BATCH]
         payload = [{"id": r["id"], "source": r["source_key"], "symbols": r["symbols"],
                     "title": r["title"], "summary": (r["summary"] or "")[:600]} for r in batch]

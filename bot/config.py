@@ -37,7 +37,7 @@ class Settings:
     # model has its own free quota, so a longer chain means fewer runs with nothing screened.
     gemini_extra_models: str = field(default_factory=lambda: _env(
         "GEMINI_EXTRA_MODELS", "gemini-3.1-flash-lite,gemini-3.1-flash-lite-preview"))
-    llm_daily_call_budget: int = field(default_factory=lambda: int(_env("LLM_DAILY_CALL_BUDGET", "220")))
+    llm_daily_call_budget: int = field(default_factory=lambda: int(_env("LLM_DAILY_CALL_BUDGET", "400")))
     mail_address: str = field(default_factory=lambda: _env("GMAIL_ADDRESS"))
     mail_app_password: str = field(default_factory=lambda: _env("GMAIL_APP_PASSWORD"))
     report_to: str = field(default_factory=lambda: _env("REPORT_TO", "squad_1@pg27.mesaschool.co").lower())

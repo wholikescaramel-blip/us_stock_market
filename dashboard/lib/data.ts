@@ -226,7 +226,7 @@ export async function sources() {
 export async function rules() {
   const [current, history] = await Promise.all([
     sql`select version, rules, created_at from rules order by version desc limit 1`,
-    sql`select version, changed, note, created_at from rules where source = 'email' order by version desc limit 20`,
+    sql`select version, changed, note, source, created_at from rules where source in ('email', 'operator') order by version desc limit 20`,
   ]);
   return { current: current[0] ?? null, history };
 }

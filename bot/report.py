@@ -115,7 +115,8 @@ def gather(db, alp: Alpaca) -> dict:
                        "count(*) filter (where status in ('triaged_out','material','decided')) as screened, "
                        "count(*) filter (where status in ('material','decided')) as material "
                        "from news_items where fetched_at >= %s", since_dt),
-        "rule_changes": db.all("select version, changed from rules where source = 'email' and created_at >= %s "
+        "rule_changes": db.all("select version, changed, source from rules where source in ('email', 'operator') "
+                               "and created_at >= %s "
                                "order by version", since_dt),
         "mails": db.all("select subject, action from emails where direction = 'in' and created_at >= %s "
                         "and action is not null order by id", since_dt),
@@ -219,7 +220,7 @@ def render_text(d: dict) -> str:
         L.append("\nEMAILS AND RULE CHANGES")
         for r in d["rule_changes"]:
             for line in (r["changed"] or {}).get("lines", []):
-                L.append(f"• Applied (v{r['version']}): {line}")
+                L.append(f"• Applied (v{r['version']}{', operator change' if r.get('source') == 'operator' else ''}): {line}")
         for m in d["mails"]:
             L.append(f"• \"{_short(m['subject'], 60)}\": {m['action'].replace('_', ' ')}")
 
@@ -408,15 +409,16 @@ def render_html(d: dict) -> str:
         body = (_p(_e(lesson(d))) if lesson(d) else "") + (
             f'<table role="presentation" width="100%" cellspacing="0" cellpadding="0">{"".join(trs)}</table>'
             f'<div style="font:400 12px {SANS};color:{MUTED};margin-top:8px;">Every judged idea, bought or not, is '
-            f'replayed on real prices over its 3-day window with the same target and stop. Measurement only; '
-            f'rules change only by Karthik&apos;s email.</div>')
+            f'replayed on real prices over its holding window with the same target and stop. Measurement only; '
+            f'it never changes the rules by itself.</div>')
         rows.append(_sect("What we are learning", body))
 
     # Emails, rule changes, trust
     notes = []
     for r in d["rule_changes"]:
         for line in (r["changed"] or {}).get("lines", []):
-            notes.append(f'{_chip("Rule v" + str(r["version"]), GREEN, GREEN_SOFT)} {_e(line)}')
+            who = " (operator change)" if r.get("source") == "operator" else ""
+            notes.append(f'{_chip("Rule v" + str(r["version"]), GREEN, GREEN_SOFT)} {_e(line)}{who}')
     for m in d["mails"]:
         notes.append(f'{_chip(m["action"].replace("_", " "), INK2, PAPER)} “{_e(_short(m["subject"], 70))}”')
     for t in d["trust"]:
