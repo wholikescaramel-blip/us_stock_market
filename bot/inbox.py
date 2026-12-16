@@ -14,6 +14,7 @@ The email text is data for the classifier; only this code changes anything.
 from __future__ import annotations
 
 import json
+import logging
 import re
 from datetime import date, timedelta
 
@@ -26,6 +27,8 @@ RULE_KEYS = [k for k in R.SPECS if k != "extra_instructions"]
 MAX_REPLIES_PER_HOUR = 12
 SIGNATURE = "— Anchorline pilot (automated)"
 REPORT_PREFIX = "Anchorline pilot · daily report"
+
+log = logging.getLogger(__name__)
 
 CLASSIFY_SYSTEM = """You read emails sent to an autonomous stock-trading pilot run for Anchorline
 Capital, a family office. People involved: Karthik (investment head; the only person who can change
@@ -220,6 +223,10 @@ def process(db, llm: Gemini, alp=None, closer=None) -> dict:
         except LLMError:
             db.run("delete from emails where id = %s", email_id)  # try again next run
             break
+        except Exception as e:  # noqa: BLE001  (one bad email must not stop the others)
+            log.exception("email %s failed", email_id)
+            db.update("emails", email_id, {"status": "error"})
+            stats.setdefault("errors", []).append(f"{email_id}: {e}"[:200])
     return stats
 
 

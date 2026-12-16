@@ -40,3 +40,26 @@ def test_busy_day_escapes_news_text_and_links():
     assert "0.449 was under the 0.45 bar" in html
     assert "Fri 18 Dec" in html and "What we are learning" in html
     assert "bought 1 stock on fresh company news" in report.render_text(d)
+
+
+def test_reply_headers_have_no_line_breaks(monkeypatch):
+    """Gmail folds References across lines; the reply must still send (bug seen live on 16 Dec)."""
+    from bot import mailer
+    sent = {}
+
+    class FakeSMTP:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def starttls(self): pass
+        def login(self, *a): pass
+        def send_message(self, m): sent["m"] = m
+
+    monkeypatch.setattr(mailer.smtplib, "SMTP", FakeSMTP)
+    to = mailer.settings.report_to
+    mailer.send(to, "Re: a\r\n\tlong subject", "body", in_reply_to="<a@x>\r\n",
+                references="<1@x>\r\n\t<2@x> <1@x>")
+    m = sent["m"]
+    for h in ("Subject", "In-Reply-To", "References"):
+        assert "\n" not in m[h] and "\r" not in m[h], h
+    assert m["References"] == "<1@x> <2@x> <a@x>"

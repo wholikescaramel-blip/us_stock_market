@@ -62,8 +62,11 @@ def send(to: str, subject: str, text: str, html: str | None = None, in_reply_to:
     msg_id = make_msgid(domain=_domain())
     msg["Message-ID"] = msg_id
     if in_reply_to:
+        # Incoming headers arrive folded across lines; a header we send may not contain a line break.
+        in_reply_to = " ".join(str(in_reply_to).split())
+        refs = " ".join(f"{references or ''} {in_reply_to}".split()).split(" ")
         msg["In-Reply-To"] = in_reply_to
-        msg["References"] = f"{references or ''} {in_reply_to}".strip()
+        msg["References"] = " ".join(dict.fromkeys(refs[-20:]))  # last 20 ids, no repeats
     msg.set_content(text)
     if html:
         msg.add_alternative(html, subtype="html")
