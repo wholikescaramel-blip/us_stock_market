@@ -122,6 +122,7 @@ def test_policy_matrix():
     assert inbox.policy(c(), True, False) == "security"          # failed SPF/DKIM beats everything
     assert inbox.policy(c(category="question"), False, False) == "answer"
     assert inbox.policy(c(category="spam"), False, False) == "log_only"
+    assert inbox.policy(c(category="other", changes=[]), False, False) == "acknowledge"  # never silent
     assert inbox.policy(c(confirms="yes"), False, True) == "confirm"
     assert inbox.policy(c(confirms="no"), False, True) == "drop_pending"
 
@@ -139,6 +140,10 @@ def test_who_may_change_rules():
     # answer to "who is this?": Karthik confirms, someone else is declined
     assert P(c(confirms="yes"), False, True) == "confirm"
     assert P(c(speaker="not_karthik", speaker_name="Priya", confirms="yes"), False, True) == "decline_not_karthik"
+    # "this is Karthik, do the edits" in the thread approves the held change
+    assert P(c(confirms="na", category="other"), False, True, names_karthik=True) == "confirm"
+    # a bare "yes" without Karthik's name keeps it held and asks again
+    assert P(c(speaker="unclear", confirms="yes"), False, True, names_karthik=False) == "ask_name_again"
 
 
 def test_injection_patterns():

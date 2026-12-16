@@ -112,7 +112,9 @@ def policy(c: dict, failed_auth: bool, replying_to_pending: bool, *,
             return "decline_not_karthik"
         if c.get("confirms") == "no":
             return "drop_pending"
-        return "confirm" if c.get("confirms") == "yes" or speaker == "karthik" else "drop_pending"
+        if (c.get("confirms") == "yes" or speaker == "karthik") and names_karthik:
+            return "confirm"
+        return "ask_name_again"  # a yes without Karthik's name, or unclear: keep the change held and ask again
     cat = c.get("category")
     if cat == "spam":
         return "log_only"
@@ -130,7 +132,7 @@ def policy(c: dict, failed_auth: bool, replying_to_pending: bool, *,
         if speaker == "karthik" and names_karthik:
             return "apply"
         return "ask_identity"  # unsigned, unclear, or no name given: ask who it is before any edit
-    return "log_only"
+    return "acknowledge"  # never leave a real email unanswered
 
 
 def _named(name: str | None) -> bool:
@@ -253,7 +255,16 @@ def _handle(db, llm: Gemini, msg, email_id: int, text: str, closer) -> str:
         db.update("emails", email_id, {"status": "logged"})
         return action
 
-    if action == "security":
+    if action == "acknowledge":
+        reply = ("Thanks, noted. I didn't find a change to the pilot's conditions or a question in this email, so "
+                 "nothing has changed. To change a condition, say what should change, for example: \"Karthik here. "
+                 "From now on keep each new position to at most 7% of the portfolio.\"")
+
+    elif action == "ask_name_again":
+        reply = ("Thanks. I still haven't changed anything, because I need to know who is asking. If you are "
+                 "Karthik, reply to this email with \"Yes, Karthik here\" and I'll apply the change I described.")
+
+    elif action == "security":
         reply = ("I received this message but can't act on it: I never share keys or passwords, change how "
                  "I'm accessed, or set aside the pilot's rules because of an email. Nothing has been changed.")
 
@@ -270,6 +281,17 @@ def _handle(db, llm: Gemini, msg, email_id: int, text: str, closer) -> str:
                  "so I haven't applied this. The committee's rules stay in force: news-driven trades only, "
                  "no stock above 10% of the portfolio, cash never runs out, and every position is sold within "
                  "three trading days.")
+        if not pending:
+            # Hold the request (unapplied) so that Karthik himself can approve it by replying in this thread.
+            changes, _ = parse_changes(c, cur)
+            sells = [x.upper() for x in c.get("sell_request") or []]
+            desc = [R.describe_change(k, cur.get(k), R.merge(cur, {k: v}).get(k)) for k, v in changes.items()] + \
+                   ([f"sell now: {', '.join(sells)}"] if sells else [])
+            if desc:
+                held = dict(changes, **({"_sell": sells} if sells else {}))
+                db.update("emails", email_id, {"status": "awaiting_confirmation", "proposed_changes": held})
+                reply += ("\n\nIf Karthik wants this, he can reply to this email with \"Yes, Karthik here\" "
+                          "and I'll apply:\n- " + "\n- ".join(desc))
 
     elif action in ("apply", "ask_identity", "confirm"):
         if action == "confirm":
