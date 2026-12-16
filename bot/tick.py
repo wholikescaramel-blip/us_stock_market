@@ -189,6 +189,7 @@ def tick() -> dict:
                     if open_dt + timedelta(minutes=5) <= now < close_dt - timedelta(minutes=30):
                         summary["trade"] = trade_ideas(db, alp, llm, rules, version, acct)
                         summary["trims"] = execute.trims(db, alp, rules, float(acct["equity"]))
+                        summary["trail"] = execute.trail_winners(db, alp, rules)
                         summary["protect"] = execute.ensure_protection(db, alp)
                     if now >= close_dt - timedelta(minutes=30):
                         summary["forced_exits"] = execute.forced_exits(db, alp, rules)

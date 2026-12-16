@@ -22,6 +22,8 @@ const RULE_LABELS: [string, string, (v: unknown) => string][] = [
   ["min_cash_pct", "Cash always kept", (v) => `${Number(v) * 100}%`],
   ["max_hold_days", "Holding limit", (v) => `${v} trading days`],
   ["stop_loss_pct", "Stop-loss / target", (v) => `−${Number(v) * 100}%`],
+  ["trail_start_pct", "Trailing stop", (v) => (Number(v) ? `from +${Number(v) * 100}%` : "Off")],
+  ["trail_pct", "Trailing distance", (v) => `${Number(v) * 100}% below the peak`],
   ["max_new_trades_per_day", "New trades per day", (v) => `max ${v}`],
   ["pilot_end_date", "End date (set by email)", (v) => dateOnly(String(v))],
 ];
@@ -93,7 +95,7 @@ export default async function Karthik() {
 
       <section className="section">
         <div className="section-head"><h2>Orders at the broker</h2><span className="small">Mirrors the Alpaca paper account</span></div>
-        <Orders orders={orders.slice(0, 30)} />
+        <Orders orders={orders} />
       </section>
 
       <section className="section">

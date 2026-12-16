@@ -73,9 +73,11 @@ def close_trade(db, alp: Alpaca, trade: dict, reason: str) -> bool:
     return True
 
 
-def _exit_reason_from_legs(alp: Alpaca, trade: dict) -> str:
+def _exit_reason_from_legs(alp: Alpaca, trade: dict, db=None) -> str:
     if trade.get("exit_reason"):
         return trade["exit_reason"]
+    if db is not None and db.val("select 1 from orders where trade_id = %s and kind = 'trail' limit 1", trade["id"]):
+        return "trailing_stop"
     try:
         parent = alp.order(trade["entry_order_id"])
     except AlpacaError:
@@ -117,7 +119,7 @@ def reconcile(db, alp: Alpaca) -> dict:
         spy_ret = ((spy_exit / float(t["spy_entry"]) - 1) * 100) if spy_exit and t["spy_entry"] else None
         db.update("trades", t["id"], {
             "status": "closed", "exit_price": round(exit_price, 4), "exit_time": max(ts for _, _, ts in sells),
-            "exit_reason": _exit_reason_from_legs(alp, t),
+            "exit_reason": _exit_reason_from_legs(alp, t, db),
             "pnl": round(sum(q * p for q, p, _ in sells) - float(t["qty"]) * entry, 2),
             "return_pct": round(ret, 3), "spy_exit": spy_exit,
             "spy_return_pct": round(spy_ret, 3) if spy_ret is not None else None,
@@ -184,6 +186,78 @@ def trims(db, alp: Alpaca, rules: dict, equity: float) -> list[str]:
     if done:
         time.sleep(2)
         ensure_protection(db, alp)
+    return done
+
+
+def trail_decision(entry: float, price: float, peak: float, start_pct: float, trail_pct: float) -> str:
+    """'wait' until the position has been up start_pct; then 'trail' (hand it to a trailing stop), or
+    'sell' if it has already fallen trail_pct from its peak between two runs and is still above the entry
+    price (a trailing stop only ever locks in a gain; a position back below entry keeps its fixed stop)."""
+    if not start_pct or not trail_pct or entry <= 0:
+        return "wait"
+    peak = max(peak, price)
+    if peak < entry * (1 + start_pct):
+        return "wait"
+    if price <= peak * (1 - trail_pct):
+        return "sell" if price > entry else "wait"
+    return "trail"
+
+
+def _peak_since(alp: Alpaca, symbol: str, since) -> float:
+    try:
+        r = alp.data_get("/v2/stocks/bars", symbols=symbol, timeframe="1Min", feed="iex", limit=10000,
+                         start=since.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        return max((b["h"] for b in (r.get("bars") or {}).get(symbol, [])), default=0.0)
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
+def trail_winners(db, alp: Alpaca, rules: dict) -> list[str]:
+    """Once a position is up trail_start_pct, replace its fixed stop and target with a broker-side
+    trailing stop trail_pct below the peak: it keeps rising with the price and sells when it turns."""
+    start, trail = float(rules.get("trail_start_pct") or 0), float(rules.get("trail_pct") or 0)
+    done = []
+    if settings.dry_run or not start or not trail:
+        return done
+    held = {p["symbol"]: p for p in alp.positions()}
+    for t in db.all("select * from trades where status = 'open' and entry_price is not null"):
+        p = held.get(t["symbol"])
+        if not p:
+            continue
+        sells = [o for o in alp.orders("open", symbols=t["symbol"], nested=False) if o["side"] == "sell"]
+        if any(o.get("type") == "trailing_stop" for o in sells):
+            continue
+        entry, price = float(t["entry_price"]), float(p["current_price"])
+        peak = max(price, _peak_since(alp, t["symbol"], t["entry_time"] or t["entry_submitted_at"]))
+        what = trail_decision(entry, price, peak, start, trail)
+        if what == "wait":
+            continue
+        if what == "sell":
+            if close_trade(db, alp, t, "trailing_stop"):
+                db.insert("orders", {"trade_id": t["id"], "kind": "trail", "symbol": t["symbol"], "side": "sell",
+                                     "payload": {"peak": peak, "price": price, "sold_at_once": True}})
+                done.append(f"{t['symbol']} sold ({(price / entry - 1) * 100:+.2f}%, peak {(peak / entry - 1) * 100:+.2f}%)")
+            continue
+        qty = int(float(p["qty"]))
+        alp.cancel_open_orders(t["symbol"])
+        payload = {"symbol": t["symbol"], "qty": str(qty), "side": "sell", "type": "trailing_stop",
+                   "trail_percent": f"{trail * 100:g}", "time_in_force": "gtc"}
+        for attempt in range(4):
+            try:
+                o, rid = alp.submit(payload)
+                break
+            except AlpacaError as e:
+                if e.status in (403, 422) and attempt < 3:  # shares still held by the cancelling orders
+                    time.sleep(1.5)
+                    continue
+                o = None  # leave it: ensure_protection puts the fixed stop and target back this run
+                break
+        if not o:
+            continue
+        db.insert("orders", {"trade_id": t["id"], "alpaca_order_id": o["id"], "request_id": rid, "kind": "trail",
+                             "symbol": t["symbol"], "side": "sell", "qty": qty,
+                             "payload": {**payload, "peak": peak, "price": price}, "status": o.get("status")})
+        done.append(f"{t['symbol']} trailing ({(price / entry - 1) * 100:+.2f}%)")
     return done
 
 

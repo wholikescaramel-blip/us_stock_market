@@ -189,3 +189,15 @@ def test_last_day_buys_allowed_until_noon_et():
     assert not risk.check_buy("AAPL", 100.0, 0.9, 0.75, r, pf(), TODAY, hour_et=12).ok
     from datetime import timedelta
     assert not risk.check_buy("AAPL", 100.0, 0.9, 0.75, r, pf(), TODAY + timedelta(days=1), hour_et=10).ok
+
+
+def test_trailing_stop_decision():
+    from bot.execute import trail_decision
+    assert trail_decision(100, 100.9, 100.9, 0.01, 0.01) == "wait"      # never reached +1%
+    assert trail_decision(100, 101.2, 101.2, 0.01, 0.01) == "trail"     # up 1.2%: hand to trailing stop
+    assert trail_decision(100, 101.5, 102.0, 0.01, 0.01) == "trail"     # off the peak by < 1%
+    assert trail_decision(100, 100.9, 102.0, 0.01, 0.01) == "sell"      # fell 1%+ from its peak between runs
+    assert trail_decision(100, 99.5, 102.0, 0.01, 0.01) == "wait"       # back below entry: keep the fixed stop
+    assert trail_decision(100, 105, 105, 0.0, 0.01) == "wait"           # switched off
+    from bot import rules as R
+    assert R.parse_value("trail_start_pct", "1%") == 0.01 and R.parse_value("trail_pct", "1%") == 0.01

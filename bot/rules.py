@@ -20,6 +20,8 @@ DEFAULT_RULES: dict[str, Any] = {
     "max_new_trades_per_day": 8,
     "stop_loss_pct": 0.04,
     "take_profit_pct": 0.06,
+    "trail_start_pct": 0.0,        # once a position is up this much, swap its stop for a trailing stop (0 = off)
+    "trail_pct": 0.01,             # the trailing stop sits this far below the highest price since then
     "max_hold_days": 3,            # brief: sold within three trading days (entry day = day 1)
     "min_price": 5.0,
     "min_score": 0.45,             # confidence x source trust needed to buy
@@ -50,6 +52,8 @@ SPECS: dict[str, Spec] = {
     "max_new_trades_per_day": Spec("int", 0, 30, "up", "max new trades per day"),
     "stop_loss_pct": Spec("pct", 0.005, 0.25, "up", "stop-loss distance"),
     "take_profit_pct": Spec("pct", 0.005, 0.50, "n/a", "take-profit distance"),
+    "trail_start_pct": Spec("pct", 0.0, 0.25, "n/a", "trailing stop starts once up"),
+    "trail_pct": Spec("pct", 0.002, 0.10, "up", "trailing stop distance below the peak"),
     "max_hold_days": Spec("int", 1, 10, "up", "max holding period (trading days)"),
     "min_price": Spec("float", 0.5, 1000, "down", "minimum share price"),
     "min_score": Spec("float", 0.0, 1.0, "down", "minimum score to buy"),

@@ -16,7 +16,8 @@ from .inbox import REPORT_PREFIX, SIGNATURE
 from .timeutil import now_et, now_utc
 
 LABEL = {"take_profit": "hit its profit target", "stop_loss": "hit its stop-loss",
-         "time_limit": "reached the 3-day holding limit", "pilot_end": "closed for the pilot's end",
+         "time_limit": "reached its holding limit",
+         "trailing_stop": "sold on its trailing stop after a gain", "pilot_end": "closed for the pilot's end",
          "negative_news": "sold on negative news", "rule_change": "sold after a rule change",
          "protective_order": "protective order filled", "external": "closed"}
 

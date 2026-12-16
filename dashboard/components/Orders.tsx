@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import type { BrokerOrder } from "@/lib/data";
 import { money } from "@/lib/fmt";
 
@@ -11,6 +14,7 @@ function what(o: BrokerOrder) {
   if (o.parent) return o.type === "stop"
     ? <><span className="long">Stop-loss</span><span className="short">Stop</span></>
     : <><span className="long">Take-profit</span><span className="short">Target</span></>;
+  if (o.type === "trailing_stop") return "Trailing stop";
   if (o.order_class === "oco") return "Protection";
   return o.side === "buy" ? "Buy" : "Sell";
 }
@@ -27,8 +31,31 @@ const when = (t: string | null) =>
 
 const COLS = "120px 70px 1fr 70px 110px 110px";
 
-export function Orders({ orders }: { orders: BrokerOrder[] }) {
+type Tab = "waiting" | "done" | "cancelled";
+const TABS: [Tab, string, string][] = [
+  ["waiting", "Waiting", "Open at the broker now: buys not yet filled, and each position's stop-loss, target or trailing stop"],
+  ["done", "Completed", "Filled orders: buys and sells that went through"],
+  ["cancelled", "Cancelled", "Not needed any more, e.g. the other half of a stop/target pair once one side filled"],
+];
+const tabOf = (s: string): Tab =>
+  s === "filled" ? "done" : ["canceled", "expired", "rejected", "replaced", "done_for_day"].includes(s) ? "cancelled" : "waiting";
+
+/** The broker's order list in tabs: waiting, completed and cancelled. */
+export function Orders({ orders: all }: { orders: BrokerOrder[] }) {
+  const groups: Record<Tab, BrokerOrder[]> = { waiting: [], done: [], cancelled: [] };
+  for (const o of all) groups[tabOf(o.status)].push(o);
+  const [tab, setTab] = useState<Tab>(groups.waiting.length ? "waiting" : "done");
+  const orders = groups[tab].slice(0, 40);
   return (
+    <>
+    <div className="tabs" role="tablist">
+      {TABS.map(([k, label]) => (
+        <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
+          {label}<span className="count">{groups[k].length}</span>
+        </button>
+      ))}
+      <span className="small" style={{ marginLeft: "auto" }}>{TABS.find(([k]) => k === tab)?.[2]}</span>
+    </div>
     <div className="rows orders">
       <div className="row head" style={{ gridTemplateColumns: COLS }}>
         <span className="hide-sm">Time (IST)</span><span>Stock</span><span>Order</span><span className="num hide-sm">Shares</span><span className="num">Price</span><span>Status</span>
@@ -45,7 +72,8 @@ export function Orders({ orders }: { orders: BrokerOrder[] }) {
             <span><span className={`chip ${tone}`} style={{ fontSize: 11.5, padding: "1px 8px" }}>{label}</span></span>
           </div>
         );
-      }) : <div className="empty">No orders yet. Every order sent to Alpaca appears here, with its stop-loss and take-profit.</div>}
+      }) : <div className="empty">{tab === "waiting" ? "Nothing waiting at the broker." : tab === "done" ? "No filled orders yet." : "No cancelled orders."}</div>}
     </div>
+    </>
   );
 }

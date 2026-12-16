@@ -38,7 +38,8 @@ export const host = (url: string) => {
 export const EXIT_LABEL: Record<string, string> = {
   take_profit: "Profit target",
   stop_loss: "Stop-loss",
-  time_limit: "3-day limit",
+  time_limit: "Holding limit",
+  trailing_stop: "Trailing stop",
   pilot_end: "Pilot end",
   negative_news: "Negative news",
   rule_change: "Rule change",
