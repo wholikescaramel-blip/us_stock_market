@@ -13,6 +13,7 @@ import re
 import smtplib
 from datetime import date, datetime, timezone
 from email.message import EmailMessage, Message
+from email.header import decode_header, make_header
 from email.utils import make_msgid, parseaddr, parsedate_to_datetime
 
 from .config import settings
@@ -57,7 +58,7 @@ def send(to: str, subject: str, text: str, html: str | None = None, in_reply_to:
     msg = EmailMessage()
     msg["From"] = f"Anchorline Pilot <{settings.mail_address}>"
     msg["To"] = to
-    msg["Subject"] = subject
+    msg["Subject"] = " ".join(str(subject).split())  # never a line break in a header
     msg_id = make_msgid(domain=_domain())
     msg["Message-ID"] = msg_id
     if in_reply_to:
@@ -74,6 +75,17 @@ def send(to: str, subject: str, text: str, html: str | None = None, in_reply_to:
 
 
 # ---- parsing helpers ------------------------------------------------------
+
+def subject(msg: Message) -> str:
+    """The subject as plain text: encoded words (=?UTF-8?Q?...?=) decoded and folded lines joined.
+    A raw folded subject contains line breaks, which a reply's Subject header may not carry."""
+    raw = msg.get("Subject") or ""
+    try:
+        raw = str(make_header(decode_header(raw)))
+    except Exception:  # noqa: BLE001  (malformed encoding: fall back to the raw text)
+        raw = str(raw)
+    return " ".join(raw.split())
+
 
 def sender_address(msg: Message) -> str:
     return parseaddr(msg.get("From", ""))[1].strip().lower()
@@ -96,7 +108,7 @@ def auth_failed(msg: Message) -> bool:
 
 def is_automated(msg: Message) -> bool:
     auto = (msg.get("Auto-Submitted") or "no").lower()
-    subj = (msg.get("Subject") or "").lower()
+    subj = subject(msg).lower()
     return auto != "no" or any(w in subj for w in ("undeliverable", "delivery status", "out of office",
                                                    "automatic reply", "mail delivery"))
 
