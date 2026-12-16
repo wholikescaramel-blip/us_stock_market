@@ -74,7 +74,8 @@ export async function portfolio() {
 
 export async function trades(): Promise<Trade[]> {
   if (DEMO) return demoTrades();
-  const rows = await sql`select * from trades where not dry_run and status in ('pending', 'open', 'closed')
+  const rows = await sql`select *, to_char(exit_deadline, 'YYYY-MM-DD') as deadline from trades
+    where not dry_run and status in ('pending', 'open', 'closed')
     order by coalesce(entry_time, created_at) desc`;
   return rows.map((r) => ({
     id: r.id,
@@ -86,7 +87,7 @@ export async function trades(): Promise<Trade[]> {
     exit_time: r.exit_time,
     exit_price: n(r.exit_price),
     exit_reason: r.exit_reason,
-    exit_deadline: r.exit_deadline,
+    exit_deadline: r.deadline ?? null, // a date column; text avoids time-zone shifts
     pnl: n(r.pnl),
     return_pct: n(r.return_pct),
     spy_return_pct: n(r.spy_return_pct),
@@ -121,6 +122,62 @@ export async function decisions() {
   if (DEMO) return demoSkipped;
   return sql`select id, created_at, symbol, action, stage, skip_reason, reason, primary_url, source_key, score
     from decisions where not dry_run and action = 'skip' order by created_at desc limit 30`;
+}
+
+export type TodayFunnel = {
+  read: number; ruledOut: number; waiting: number; screened: number; material: number;
+  judged: number; bought: number; aiOk: number; aiFailed: number;
+  reasons: { why: string; n: number }[];
+};
+
+/** Today (New York date): how much news came in, how far it got, and why ideas were not bought. */
+export async function todayFunnel(): Promise<TodayFunnel> {
+  if (DEMO) return { read: 214, ruledOut: 61, waiting: 12, screened: 141, material: 18, judged: 6, bought: 2, aiOk: 31, aiFailed: 2,
+    reasons: [{ why: "AI read the news and judged it not worth buying", n: 4 }, { why: "Share price under the $5 minimum", n: 3 }] };
+  const [f, d, ai, wait] = await Promise.all([
+    sql`select count(*) as read,
+        count(*) filter (where status = 'filtered') as ruled_out,
+        count(*) filter (where status in ('triaged_out', 'material', 'decided')) as screened,
+        count(*) filter (where status in ('material', 'decided')) as material
+      from news_items where (fetched_at at time zone 'America/New_York')::date = (now() at time zone 'America/New_York')::date`,
+    sql`select action, stage, skip_reason, confidence from decisions
+      where not dry_run and (created_at at time zone 'America/New_York')::date = (now() at time zone 'America/New_York')::date`,
+    sql`select count(*) filter (where ok) as ok, count(*) filter (where not ok) as failed from llm_calls
+      where (at at time zone 'America/New_York')::date = (now() at time zone 'America/New_York')::date
+        and purpose in ('triage', 'decide', 'email', 'email_answer')`,
+    sql`select count(*) as n from news_items where status = 'new'`,
+  ]);
+  const bucket = (r: Record<string, unknown>) => {
+    const s = String(r.skip_reason ?? "");
+    if (r.stage === "decide") return "AI read the news and judged it not worth buying";
+    if (s.startsWith("price below")) return `Share price under the ${s.replace("price below ", "")} minimum`;
+    if (s.startsWith("score")) return `AI said buy, but the signal score was under the ${s.split("bar of ")[1] ?? "minimum"} bar`;
+    if (s.includes("not clearly positive")) return "News not clearly positive (we only buy)";
+    if (s.includes("not a tradable")) return "Not a stock we can trade in the US";
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  };
+  const counts = new Map<string, number>();
+  for (const r of d) if (r.action === "skip") counts.set(bucket(r), (counts.get(bucket(r)) ?? 0) + 1);
+  const x = f[0] ?? {};
+  return {
+    read: Number(x.read ?? 0), ruledOut: Number(x.ruled_out ?? 0), screened: Number(x.screened ?? 0),
+    material: Number(x.material ?? 0), waiting: Number(wait[0]?.n ?? 0),
+    judged: d.filter((r) => r.stage === "decide" || r.action === "buy" || r.confidence !== null).length,
+    bought: d.filter((r) => r.action === "buy").length,
+    aiOk: Number(ai[0]?.ok ?? 0), aiFailed: Number(ai[0]?.failed ?? 0),
+    reasons: [...counts].map(([why, n]) => ({ why, n })).sort((a, b) => b.n - a.n),
+  };
+}
+
+export type SentReport = { id: number; subject: string; body: string; at: string; to: string };
+
+/** Daily reports the bot emailed to squad_1@ (Karthik), newest first. */
+export async function sentReports(): Promise<SentReport[]> {
+  if (DEMO) return [];
+  const rows = await sql`select id, subject, body, to_addr, coalesce(received_at, created_at) as at
+    from emails where direction = 'out' and action = 'daily_report' order by id desc limit 10`;
+  return rows.map((r) => ({ id: Number(r.id), subject: String(r.subject), body: String(r.body ?? ""),
+    at: new Date(r.at as string).toISOString(), to: String(r.to_addr ?? "") }));
 }
 
 export async function sources() {

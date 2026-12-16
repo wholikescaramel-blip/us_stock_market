@@ -70,7 +70,7 @@ def check_buy(symbol: str, price: float, idea_score: float, source_trust: float,
     if source_trust < rules["min_source_trust"]:
         return Sizing(False, why_not="source trust too low to act on alone")
     if idea_score < rules["min_score"]:
-        return Sizing(False, why_not=f"score {idea_score:.2f} below the bar of {rules['min_score']:.2f}")
+        return Sizing(False, why_not=f"score {int(idea_score * 1000) / 1000:.3f} below the bar of {rules['min_score']:g}")
     if pf.equity <= 0:
         return Sizing(False, why_not="no equity")
 

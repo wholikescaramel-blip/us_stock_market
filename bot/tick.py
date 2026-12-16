@@ -173,6 +173,10 @@ def tick() -> dict:
             if cal and cal[0]["date"] == now.date().isoformat():
                 open_dt, close_dt = session_bounds(cal[0])
                 if open_dt - timedelta(minutes=75) <= now <= close_dt:
+                    try:
+                        summary["price_screen"] = decide.price_screen(db, alp, rules)
+                    except Exception as e:  # noqa: BLE001  (a quote hiccup must not stop screening)
+                        summary["price_screen_error"] = str(e)[:300]
                     summary["triage"] = decide.triage(db, llm)
                 if now >= open_dt - timedelta(minutes=35):
                     try:

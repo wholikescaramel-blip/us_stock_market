@@ -33,6 +33,10 @@ class Settings:
     gemini_triage_model: str = field(default_factory=lambda: _env("GEMINI_TRIAGE_MODEL", "gemini-3.5-flash-lite"))
     gemini_decide_model: str = field(default_factory=lambda: _env("GEMINI_DECIDE_MODEL", "gemini-3.5-flash"))
     gemini_fallback_model: str = field(default_factory=lambda: _env("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite"))
+    # Extra free-tier models tried when the main ones are busy (503) or out of quota (429). Each Gemini
+    # model has its own free quota, so a longer chain means fewer runs with nothing screened.
+    gemini_extra_models: str = field(default_factory=lambda: _env(
+        "GEMINI_EXTRA_MODELS", "gemini-3.1-flash-lite,gemini-3.1-flash-lite-preview"))
     llm_daily_call_budget: int = field(default_factory=lambda: int(_env("LLM_DAILY_CALL_BUDGET", "220")))
     mail_address: str = field(default_factory=lambda: _env("GMAIL_ADDRESS"))
     mail_app_password: str = field(default_factory=lambda: _env("GMAIL_APP_PASSWORD"))

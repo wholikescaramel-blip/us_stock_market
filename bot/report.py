@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from . import mailer
-from .alpaca import Alpaca
+from .alpaca import Alpaca, price_from_snapshot
 from .config import settings
 from .inbox import REPORT_PREFIX, SIGNATURE
 from .timeutil import ET, now_et, now_utc
@@ -63,7 +63,18 @@ def build(db, alp: Alpaca) -> tuple[str, str]:
                    "(triage->>'strength')::float as strength from news_items where status = 'material' "
                    "and triage->>'direction' = 'up' and published_at > now() - interval '20 hours' "
                    "order by triage->>'symbol', (triage->>'strength')::float desc) w "
-                   "order by strength desc limit 5")
+                   "order by strength desc limit 15")
+    # Only stocks the pilot could actually buy: a US price at or above the minimum share price.
+    min_price = float((db.val("select rules->>'min_price' from rules order by version desc limit 1") or 5))
+    try:
+        snaps = alp.snapshots([w["symbol"] for w in watch]) if watch else {}
+        watch = [w for w in watch if (price_from_snapshot(snaps.get(w["symbol"]) or {}) or 0) >= min_price][:5]
+    except Exception:  # noqa: BLE001  (a quote hiccup must not stop the report)
+        watch = []
+    news = db.one("select count(*) as read, count(*) filter (where status = 'filtered') as ruled_out, "
+                  "count(*) filter (where status in ('triaged_out','material','decided')) as screened, "
+                  "count(*) filter (where status in ('material','decided')) as material "
+                  "from news_items where fetched_at >= %s", since_dt)
 
     day = now_et().strftime("%a %d %b %Y")
     L: list[str] = []
@@ -104,7 +115,11 @@ def build(db, alp: Alpaca) -> tuple[str, str]:
             for d in skipped:
                 L.append(f"• {d['symbol']}: {_short(d['skip_reason'], 160)}")
         else:
-            L.append("• No news met the bar of a specific, material company event from a trusted source.")
+            L.append(f"• {news['read']} news items read: {news['ruled_out']} ruled out by basic checks (no US stock, "
+                     f"price under ${min_price:g}, round-ups), {news['screened']} screened by AI, "
+                     f"{news['material']} judged a material company event.")
+            L.append("• None of the material events was clearly positive for a US stock we could buy, "
+                     "so nothing was bought. A trade without a good reason is worse than no trade.")
     elif skipped:
         L.append("\nLOOKED AT AND SKIPPED")
         for d in skipped[:3]:

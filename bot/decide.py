@@ -8,6 +8,8 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 
+from psycopg.types.json import Jsonb
+
 from .alpaca import Alpaca, price_from_snapshot
 from .llm import BudgetExceeded, Gemini, LLMError, S
 from .config import settings
@@ -50,6 +52,29 @@ DECIDE_SCHEMA = S("object", properties={
     "reason": S("string"),
     "skip_reason": S("string", description="if skipping, one short sentence why"),
 }, required=["action", "confidence", "expected_move_pct", "reason", "skip_reason"])
+
+
+def price_screen(db, alp: Alpaca, rules: dict) -> dict:
+    """Before any AI call: drop waiting news whose stocks all trade under the minimum price or have no
+    US quote at all (e.g. Canadian or European tickers). One bulk price lookup, no AI cost, so the
+    free AI calls go to stocks the pilot could actually buy."""
+    rows = db.all("select id, symbols from news_items where status = 'new'")
+    syms = sorted({s for r in rows for s in r["symbols"]})
+    if not syms:
+        return {"screened": 0, "dropped": 0}
+    prices = {s: price_from_snapshot(v) for s, v in alp.snapshots(syms).items()}
+    floor = float(rules["min_price"])
+    dropped = 0
+    for r in rows:
+        quoted = [prices[s] for s in r["symbols"] if prices.get(s)]
+        if any(p >= floor for p in quoted):
+            continue
+        why = (f"every stock named trades under ${floor:g}" if quoted
+               else "no US market price for the stock named")
+        db.run("update news_items set status = 'filtered', triage = coalesce(triage, '{}'::jsonb) || %s "
+               "where id = %s and status = 'new'", Jsonb({"filter": why}), r["id"])
+        dropped += 1
+    return {"screened": len(rows), "dropped": dropped}
 
 
 def triage(db, llm: Gemini) -> dict:

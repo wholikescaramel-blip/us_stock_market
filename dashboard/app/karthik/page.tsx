@@ -6,7 +6,8 @@ import { TradeList } from "@/components/Trades";
 import { Feed } from "@/components/Feed";
 import { Spark } from "@/components/Spark";
 import { Orders } from "@/components/Orders";
-import { brokerOrders, costs, decisions, health, inbox, newsFeed, portfolio, rules, sources, trades, tradeStats } from "@/lib/data";
+import { Today } from "@/components/Today";
+import { brokerOrders, costs, decisions, health, inbox, newsFeed, portfolio, rules, sources, trades, sentReports, todayFunnel, tradeStats } from "@/lib/data";
 import { SOURCE_LABEL, dateOnly, day, host, money, pct, signedMoney, time, tone } from "@/lib/fmt";
 
 export const dynamic = "force-dynamic";
@@ -30,8 +31,8 @@ const ACTION: Record<string, string> = {
 };
 
 export default async function Karthik() {
-  const [p, all, skipped, src, r, mails, cost, hl, feed, orders] = await Promise.all([
-    portfolio(), trades(), decisions(), sources(), rules(), inbox(), costs(), health(), newsFeed(6), brokerOrders(),
+  const [p, all, skipped, src, r, mails, cost, hl, feed, orders, funnel, reports] = await Promise.all([
+    portfolio(), trades(), decisions(), sources(), rules(), inbox(), costs(), health(), newsFeed(6), brokerOrders(), todayFunnel(), sentReports(),
   ]);
   const todayET = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
   const today = cost.find((c) => c.d === todayET);
@@ -66,6 +67,11 @@ export default async function Karthik() {
         </div>
       </section>
 
+      <section className="section rise" style={{ ["--d" as string]: 3 }}>
+        <div className="section-head"><h2>Today so far</h2><span className="small">New York trading day · updates every 15 minutes</span></div>
+        <Today f={funnel} />
+      </section>
+
       <section className="card section rise" style={{ ["--d" as string]: 3 }}>
         <div className="section-head"><h2>Return since start</h2></div>
         <ReturnChart points={p.points} />
@@ -97,6 +103,18 @@ export default async function Karthik() {
       <section className="section">
         <div className="section-head"><h2>Every trade</h2><span className="small">Open a row for the reason and the news behind it</span></div>
         <TradeList trades={all} />
+      </section>
+
+      <section className="section">
+        <div className="section-head"><h2>Daily reports</h2><span className="small">Emailed to squad_1@ before each US open</span></div>
+        <div className="rows">
+          {reports.length ? reports.map((m, i) => (
+            <details className="report" key={m.id} open={i === 0}>
+              <summary><span>{m.subject}</span><span className="small">{time(m.at)}</span></summary>
+              <pre>{m.body}</pre>
+            </details>
+          )) : <div className="empty">No report sent yet. The first one goes out before the next US open.</div>}
+        </div>
       </section>
 
       <section className="section">

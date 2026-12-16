@@ -40,18 +40,20 @@ class Gemini:
 
     def calls_today(self) -> int:
         return int(self.db.val(
-            "select count(*) from llm_calls where (at at time zone 'America/New_York')::date = %s",
+            "select count(*) from llm_calls where ok and (at at time zone 'America/New_York')::date = %s",
             today_et()) or 0)
 
     def json(self, purpose: str, system: str, user: str, schema: dict, model: str | None = None,
              temperature: float = 0.2) -> dict:
         if self.calls_today() >= settings.llm_daily_call_budget:
             raise BudgetExceeded("daily AI call budget used up")
-        # Primary model first, then the other Gemini models, so one overloaded model (503) doesn't
-        # stop a run: triage falls back to the decide model and vice versa.
+        # Primary model first, then the other free Gemini models, so one overloaded (503) or
+        # out-of-quota (429) model doesn't stop a run. The decide model goes last for triage because
+        # its free quota is the smallest and is kept for buy decisions.
+        extra = [m.strip() for m in settings.gemini_extra_models.split(",")]
         models = []
         for m in (model or settings.gemini_triage_model, settings.gemini_fallback_model,
-                  settings.gemini_decide_model, settings.gemini_triage_model):
+                  settings.gemini_triage_model, *extra, settings.gemini_decide_model):
             if m and m not in models:
                 models.append(m)
         last_err = ""
@@ -67,17 +69,18 @@ class Gemini:
                     },
                 }
                 try:
-                    r = self.s.post(API.format(model=m), data=json.dumps(body), timeout=90)
+                    r = self.s.post(API.format(model=m), data=json.dumps(body), timeout=75)
                 except requests.RequestException as e:
-                    last_err = str(e)
-                    time.sleep(3 * (attempt + 1))
-                    continue
+                    last_err = str(e)[:200]
+                    self._log(m, purpose, 0, 0, False, last_err)
+                    break  # timed out: a busy model rarely recovers within the run, try the next
+
                 if r.status_code in (429, 500, 503):
                     last_err = f"{r.status_code} {r.text[:200]}"
                     self._log(m, purpose, 0, 0, False, last_err)
-                    if attempt >= 1:
-                        break  # quota or overload on this model: move to the next model
-                    time.sleep(6 * (attempt + 1))
+                    if r.status_code == 429 or attempt >= 1:
+                        break  # out of quota, or still busy after a retry: move to the next model
+                    time.sleep(5)
                     continue
                 if not r.ok:
                     last_err = f"{r.status_code} {r.text[:300]}"

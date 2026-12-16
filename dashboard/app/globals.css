@@ -212,3 +212,27 @@ a.row:hover { text-decoration: none; background: var(--hover); }
 .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
 .card-head a.k { color: var(--ink-2); }
 @media (max-width: 860px) { .news-row { grid-template-columns: 52px minmax(0, 1fr) !important; row-gap: 6px; } .news-verdict { grid-column: 2; } .tabs a { font-size: 12.5px; padding: 4px 10px; } }
+
+/* Today so far */
+.today-head { font-family: var(--serif); font-size: 19px; margin: 0 0 16px; }
+.steps { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+.step { position: relative; background: var(--hover); border-radius: 12px; padding: 12px 14px; }
+.step .k { font-size: 12px; color: var(--muted); }
+.step .v { font-family: var(--serif); font-size: 24px; line-height: 1.2; margin: 2px 0; }
+.step .small { font-size: 12px; }
+.step .arrow { position: absolute; right: -9px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 13px; z-index: 1; }
+.why { margin-top: 18px; }
+.why > .k { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.why-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line-2); font-size: 14.5px; }
+.why-row:first-of-type { border-top: 0; }
+@media (max-width: 900px) { .steps { grid-template-columns: repeat(3, 1fr); } .step .arrow { display: none; } }
+@media (max-width: 520px) { .steps { grid-template-columns: 1fr 1fr; } }
+
+/* Daily reports */
+.report { border-top: 1px solid var(--line-2); }
+.report:first-child { border-top: 0; }
+.report summary { display: flex; justify-content: space-between; gap: 12px; padding: 14px 20px; cursor: pointer; list-style: none; font-weight: 500; }
+.report summary::-webkit-details-marker { display: none; }
+.report summary:hover { background: var(--hover); }
+.report pre { margin: 0; padding: 4px 20px 18px; white-space: pre-wrap; word-break: break-word; font-family: var(--sans); font-size: 14px; line-height: 1.6; color: var(--ink-2); }
+@media (max-width: 520px) { .report summary { flex-direction: column; gap: 2px; padding: 12px 14px; } .report pre { padding: 4px 14px 14px; font-size: 13.5px; } }
