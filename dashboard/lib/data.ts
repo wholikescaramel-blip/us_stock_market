@@ -169,15 +169,50 @@ export async function todayFunnel(): Promise<TodayFunnel> {
   };
 }
 
-export type SentReport = { id: number; subject: string; body: string; at: string; to: string };
+export type MailItem = { id: number; subject: string; body: string; at: string; who: string; action: string | null; summary: string | null };
 
-/** Daily reports the bot emailed to squad_1@ (Karthik), newest first. */
-export async function sentReports(): Promise<SentReport[]> {
-  if (DEMO) return [];
-  const rows = await sql`select id, subject, body, to_addr, coalesce(received_at, created_at) as at
-    from emails where direction = 'out' and action = 'daily_report' order by id desc limit 10`;
-  return rows.map((r) => ({ id: Number(r.id), subject: String(r.subject), body: String(r.body ?? ""),
-    at: new Date(r.at as string).toISOString(), to: String(r.to_addr ?? "") }));
+const mailRow = (r: Record<string, unknown>): MailItem => ({
+  id: Number(r.id), subject: String(r.subject ?? "(no subject)"), body: String(r.body ?? ""),
+  at: new Date((r.at as string) ?? Date.now()).toISOString(), who: String(r.who ?? ""),
+  action: (r.action as string) ?? null, summary: (r.summary as string) ?? null,
+});
+
+/** Mail the bot sent (daily reports, replies; only ever to squad_1@) and mail it read, newest first. */
+export async function mail(): Promise<{ sent: MailItem[]; received: MailItem[] }> {
+  if (DEMO) return { sent: [], received: [] };
+  const [sent, received] = await Promise.all([
+    sql`select id, subject, left(body, 20000) as body, to_addr as who, action, null as summary,
+        coalesce(received_at, created_at) as at from emails where direction = 'out' order by id desc limit 30`,
+    sql`select id, subject, left(body, 20000) as body, from_addr as who, action,
+        classification->>'summary' as summary, coalesce(received_at, created_at) as at
+      from emails where direction = 'in' order by id desc limit 30`,
+  ]);
+  return { sent: sent.map(mailRow), received: received.map(mailRow) };
+}
+
+export type PassGroup = { grp: string; n: number; avg: number; vsSpy: number; beat: number; targets: number; stops: number };
+export type PassRow = { symbol: string; grp: string; ret: number; spy: number | null; result: string; at: string; why: string | null };
+
+/** What happened to every judged idea, bought or passed on (replayed on real prices, 3-day window). */
+export async function passOutcomes() {
+  if (DEMO) return { groups: [] as PassGroup[], rows: [] as PassRow[] };
+  const [g, r] = await Promise.all([
+    sql`select grp, count(*) as n, avg(ret_pct) as avg, avg(ret_pct - coalesce(spy_ret_pct, 0)) as vs,
+        count(*) filter (where ret_pct > coalesce(spy_ret_pct, 0)) as beat,
+        count(*) filter (where result = 'target') as targets, count(*) filter (where result = 'stop') as stops
+      from pass_outcomes where decided_at > now() - interval '30 days' group by grp`,
+    sql`select p.symbol, p.grp, p.ret_pct, p.spy_ret_pct, p.result, p.decided_at, d.skip_reason
+      from pass_outcomes p join decisions d on d.id = p.decision_id
+      where p.decided_at > now() - interval '30 days' and p.grp <> 'under_price'
+      order by p.decided_at desc, p.ret_pct desc limit 60`,
+  ]);
+  return {
+    groups: g.map((x) => ({ grp: String(x.grp), n: Number(x.n), avg: Number(x.avg), vsSpy: Number(x.vs),
+      beat: Number(x.beat), targets: Number(x.targets), stops: Number(x.stops) })),
+    rows: r.map((x) => ({ symbol: String(x.symbol), grp: String(x.grp), ret: Number(x.ret_pct),
+      spy: x.spy_ret_pct === null ? null : Number(x.spy_ret_pct), result: String(x.result),
+      at: new Date(x.decided_at as string).toISOString(), why: (x.skip_reason as string) ?? null })),
+  };
 }
 
 export async function sources() {

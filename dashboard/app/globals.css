@@ -236,3 +236,15 @@ a.row:hover { text-decoration: none; background: var(--hover); }
 .report summary:hover { background: var(--hover); }
 .report pre { margin: 0; padding: 4px 20px 18px; white-space: pre-wrap; word-break: break-word; font-family: var(--sans); font-size: 14px; line-height: 1.6; color: var(--ink-2); }
 @media (max-width: 520px) { .report summary { flex-direction: column; gap: 2px; padding: 12px 14px; } .report pre { padding: 4px 14px 14px; font-size: 13.5px; } }
+
+/* Pass tracking */
+.pass-grid { grid-template-columns: 1.8fr 0.6fr 0.8fr 0.9fr 0.8fr 0.9fr; }
+@media (max-width: 640px) { .pass-grid { grid-template-columns: 1.6fr 0.5fr 0.8fr 0.9fr; } }
+
+/* Mail tabs */
+.tabs button { padding: 5px 12px; border-radius: 999px; font: inherit; font-size: 13px; color: var(--ink-2); border: 1px solid var(--line); background: var(--surface); cursor: pointer; }
+.tabs button:hover { background: var(--hover); }
+.tabs button.on { background: var(--accent); border-color: var(--accent); color: var(--paper); }
+.report summary .mail-subj { min-width: 0; }
+.report summary .mail-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+@media (max-width: 520px) { .report summary .mail-meta { flex-direction: row; align-items: center; } .tabs .small { width: 100%; margin-left: 0 !important; } }

@@ -195,3 +195,22 @@ create table if not exists families (
   name text not null,
   share_pct numeric not null
 );
+
+-- Pass tracking: what happened to every judged idea (bought or skipped), replayed on real prices
+-- over its 3-day window with the same take-profit and stop-loss. Measurement only.
+create table if not exists pass_outcomes (
+  decision_id bigint primary key references decisions(id),
+  symbol text not null,
+  grp text not null,             -- bought | blocked | ai_skip | under_price | risk_other
+  decided_at timestamptz not null,
+  deadline date,
+  entry_price numeric,
+  ret_pct numeric,
+  spy_ret_pct numeric,
+  best_pct numeric,
+  worst_pct numeric,
+  result text,                   -- target | stop | held to deadline | still running
+  final boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+create index if not exists pass_outcomes_decided on pass_outcomes (decided_at);

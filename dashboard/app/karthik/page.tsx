@@ -7,7 +7,9 @@ import { Feed } from "@/components/Feed";
 import { Spark } from "@/components/Spark";
 import { Orders } from "@/components/Orders";
 import { Today } from "@/components/Today";
-import { brokerOrders, costs, decisions, health, inbox, newsFeed, portfolio, rules, sources, trades, sentReports, todayFunnel, tradeStats } from "@/lib/data";
+import { Passes } from "@/components/Passes";
+import { Mail } from "@/components/Mail";
+import { brokerOrders, costs, decisions, health, newsFeed, portfolio, rules, sources, trades, passOutcomes, mail, todayFunnel, tradeStats } from "@/lib/data";
 import { SOURCE_LABEL, dateOnly, day, host, money, pct, signedMoney, time, tone } from "@/lib/fmt";
 
 export const dynamic = "force-dynamic";
@@ -24,15 +26,9 @@ const RULE_LABELS: [string, string, (v: unknown) => string][] = [
   ["pilot_end_date", "End date (set by email)", (v) => dateOnly(String(v))],
 ];
 
-const ACTION: Record<string, string> = {
-  apply: "Applied", ask_identity: "Asked: is this Karthik?", confirm: "Applied after confirmation",
-  decline_not_karthik: "Declined: not Karthik", decline_trade: "Declined: no news behind it",
-  security: "Flagged", answer: "Answered", log_only: "Logged", drop_pending: "Dropped",
-};
-
 export default async function Karthik() {
-  const [p, all, skipped, src, r, mails, cost, hl, feed, orders, funnel, reports] = await Promise.all([
-    portfolio(), trades(), decisions(), sources(), rules(), inbox(), costs(), health(), newsFeed(6), brokerOrders(), todayFunnel(), sentReports(),
+  const [p, all, skipped, src, r, cost, hl, feed, orders, funnel, mailbox, passed] = await Promise.all([
+    portfolio(), trades(), decisions(), sources(), rules(), costs(), health(), newsFeed(6), brokerOrders(), todayFunnel(), mail(), passOutcomes(),
   ]);
   const todayET = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
   const today = cost.find((c) => c.d === todayET);
@@ -106,15 +102,13 @@ export default async function Karthik() {
       </section>
 
       <section className="section">
-        <div className="section-head"><h2>Daily reports</h2><span className="small">Emailed to squad_1@ before each US open</span></div>
-        <div className="rows">
-          {reports.length ? reports.map((m, i) => (
-            <details className="report" key={m.id} open={i === 0}>
-              <summary><span>{m.subject}</span><span className="small">{time(m.at)}</span></summary>
-              <pre>{m.body}</pre>
-            </details>
-          )) : <div className="empty">No report sent yet. The first one goes out before the next US open.</div>}
-        </div>
+        <div className="section-head"><h2>How every call played out</h2><span className="small">Bought or passed on, replayed on real prices over 3 days</span></div>
+        <Passes groups={passed.groups} rows={passed.rows} />
+      </section>
+
+      <section className="section">
+        <div className="section-head"><h2>Mail</h2><span className="small">Daily reports, replies and every email the system read</span></div>
+        <Mail sent={mailbox.sent} received={mailbox.received} />
       </section>
 
       <section className="section">
@@ -166,22 +160,6 @@ export default async function Karthik() {
               </div>
             )}
           </div>
-        </div>
-      </section>
-
-      <section className="section">
-        <div className="section-head"><h2>Inbox</h2><span className="small">Only mail from squad_1@ is read; replies go only there</span></div>
-        <div className="rows">
-          {mails.length ? mails.map((m) => (
-            <div className="row" key={m.id} style={{ gridTemplateColumns: "1fr 190px 130px" }}>
-              <span>
-                <span style={{ display: "block" }}>{m.subject || "(no subject)"}</span>
-                <span className="small">{m.summary}</span>
-              </span>
-              <span><span className={`chip ${m.action === "apply" || m.action === "confirm" ? "up" : m.action?.startsWith("decline") || m.action === "security" ? "down" : ""}`}>{ACTION[m.action ?? ""] ?? m.action ?? "Received"}</span></span>
-              <span className="num small">{time(m.received_at)}</span>
-            </div>
-          )) : <div className="empty">No emails yet.</div>}
         </div>
       </section>
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import traceback
 from datetime import timedelta
 
-from . import decide, execute, inbox, learn, news, report, risk
+from . import decide, execute, inbox, learn, news, passes, report, risk
 from .alpaca import Alpaca, price_from_snapshot
 from .config import settings
 from .db import DB
@@ -21,7 +21,7 @@ FAMILIES = [  # fictional client families and their share of the pooled portfoli
     ("mohan", "Mohan family", 5.0), ("srinivasan", "Srinivasan family", 4.5),
     ("prakash", "Prakash family", 3.5), ("kumar", "Kumar family", 3.0),
 ]
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def setup(db: DB, alp: Alpaca, configure_account: bool = False) -> dict:
@@ -195,6 +195,10 @@ def tick() -> dict:
                 elif now >= close_dt + timedelta(minutes=5) and db.kv_get("eod_date") != now.date().isoformat():
                     summary["eod"] = execute.reconcile(db, alp)
                     execute.snapshot_equity(db, alp)
+                    try:
+                        summary["passes"] = passes.update(db, alp, rules)
+                    except Exception as e:  # noqa: BLE001  (measurement must not stop the run)
+                        summary["passes_error"] = str(e)[:300]
                     db.kv_set("eod_date", now.date().isoformat())
             db.update("job_runs", run_id, {"finished_at": now_utc(), "ok": True, "summary": summary})
         except Exception as e:  # noqa: BLE001

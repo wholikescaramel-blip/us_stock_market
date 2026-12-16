@@ -25,3 +25,4 @@ Thumbs.db
 .claude/
 dashboard/.claude/
 *.tsbuildinfo
+report-preview.html
