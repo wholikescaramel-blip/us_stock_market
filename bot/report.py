@@ -101,6 +101,7 @@ def gather(db, alp: Alpaca) -> dict:
         "since_pct": (equity / start - 1) * 100, "session_pct": (equity / last_eq - 1) * 100,
         "spy_since": spy_since, "spy_session": spy_session, "min_price": min_price,
         "positions": positions,
+        "max_open": int(db.val("select rules->>'max_open_positions' from rules order by version desc limit 1") or 10),
         "completed": db.val("select count(*) from trades where status = 'closed' and not dry_run") or 0,
         "bought": db.all("select * from trades where not dry_run and status in ('open','closed') "
                          "and entry_time >= %s order by entry_time", since_dt),
@@ -310,7 +311,7 @@ def render_html(d: dict) -> str:
           _kpi("Last session", _pct(d["session_pct"]),
                f"S&P 500 {_pct(d['spy_session'])}" if d["spy_session"] is not None else "", _tone(d["session_pct"]))]
     k2 = [_kpi("Cash", f"{cash_pct:.0f}%", _money(d["cash"])),
-          _kpi("Open positions", str(len(d["positions"])), "max 10, each under 10%"),
+          _kpi("Open positions", str(len(d["positions"])), f"max {d.get('max_open', 10)}, each under 10%"),
           _kpi("Completed trades", f"{d['completed']} / 20", "target for the pilot")]
     gap = '<td width="10" style="font-size:0;">&nbsp;</td>'
     rows.append(f'<tr><td style="padding:20px 32px 0;"><table role="presentation" width="100%" cellspacing="0" '
