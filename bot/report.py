@@ -104,6 +104,7 @@ def gather(db, alp: Alpaca) -> dict:
         "positions": positions,
         "max_open": int(db.val("select rules->>'max_open_positions' from rules order by version desc limit 1") or 10),
         "completed": db.val("select count(*) from trades where status = 'closed' and not dry_run") or 0,
+        "realized": float(db.val("select coalesce(sum(pnl), 0) from trades where status = 'closed' and not dry_run") or 0),
         "bought": db.all("select * from trades where not dry_run and status in ('open','closed') "
                          "and entry_time >= %s order by entry_time", since_dt),
         "sold": db.all("select * from trades where not dry_run and status = 'closed' and exit_time >= %s "
@@ -177,7 +178,7 @@ def render_text(d: dict) -> str:
     L.append(f"Portfolio {_money(d['equity'])}  ·  {_pct(d['since_pct'])} since start  ·  "
              f"{_pct(d['session_pct'])} last session")
     L.append(f"Cash {d['cash'] / d['equity'] * 100:.0f}%  ·  {len(d['positions'])} open positions  ·  "
-             f"completed trades {d['completed']} / 20")
+             f"completed trades {d['completed']} / 20 ({'+' if d.get('realized', 0) > 0 else ''}{_money(d.get('realized', 0))} profit)")
 
     L.append("\nBOUGHT")
     for t in d["bought"] or []:
@@ -313,7 +314,7 @@ def render_html(d: dict) -> str:
                f"S&P 500 {_pct(d['spy_session'])}" if d["spy_session"] is not None else "", _tone(d["session_pct"]))]
     k2 = [_kpi("Cash", f"{cash_pct:.0f}%", _money(d["cash"])),
           _kpi("Open positions", str(len(d["positions"])), f"max {d.get('max_open', 10)}, each under 10%"),
-          _kpi("Completed trades", f"{d['completed']} / 20", "target for the pilot")]
+          _kpi("Completed trades", f"{d['completed']} / 20", ("+" if d.get("realized", 0) > 0 else "") + _money(d.get("realized", 0)) + " profit from them")]
     gap = '<td width="10" style="font-size:0;">&nbsp;</td>'
     rows.append(f'<tr><td style="padding:20px 32px 0;"><table role="presentation" width="100%" cellspacing="0" '
                 f'cellpadding="0"><tr>{gap.join(k1)}</tr><tr><td colspan="5" height="10" style="font-size:0;">&nbsp;'

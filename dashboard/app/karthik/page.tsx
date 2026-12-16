@@ -56,7 +56,7 @@ export default async function Karthik() {
       </section>
 
       <section className="tiles rise" style={{ ["--d" as string]: 2 }}>
-        <div className="tile"><div className="k">Completed trades</div><div className="v">{st.completed}<small>of 20</small></div></div>
+        <div className="tile"><div className="k">Completed trades</div><div className="v">{st.completed}<small>of 20</small></div><div className={`small ${tone(st.realized)}`} style={{ marginTop: 4 }}>{signedMoney(st.realized)} profit{st.winRate === null ? "" : ` · ${st.winRate.toFixed(0)}% won`}</div></div>
         <div className="tile"><div className="k">Open positions</div><div className="v">{p.positions.length}<small>max {Number(cur.max_open_positions ?? 10)}</small></div></div>
         <div className="tile"><div className="k">Cash</div><div className="v">{((p.cash / p.equity) * 100).toFixed(0)}%<small>{money(p.cash)}</small></div></div>
         <div className="tile">

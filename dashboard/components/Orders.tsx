@@ -15,7 +15,7 @@ function what(o: BrokerOrder) {
     ? <><span className="long">Stop-loss</span><span className="short">Stop</span></>
     : <><span className="long">Take-profit</span><span className="short">Target</span></>;
   if (o.type === "trailing_stop") return "Trailing stop";
-  if (o.order_class === "oco") return "Protection";
+  if (o.order_class === "oco") return "Target + stop";
   return o.side === "buy" ? "Buy" : "Sell";
 }
 
