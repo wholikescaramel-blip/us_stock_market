@@ -41,11 +41,21 @@ const tabOf = (s: string): Tab =>
   s === "filled" ? "done" : ["canceled", "expired", "rejected", "replaced", "done_for_day"].includes(s) ? "cancelled" : "waiting";
 
 /** The broker's order list in tabs: waiting, completed and cancelled. */
-export function Orders({ orders: all }: { orders: BrokerOrder[] }) {
+// One US session runs about 8 pm to 2:30 am IST, so orders are grouped by US trading day (New York date).
+const usDay = (t: string | null) => (t ? new Date(t).toLocaleDateString("en-CA", { timeZone: "America/New_York" }) : "");
+const dayLabel = (d: string) =>
+  new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+
+export function Orders({ orders: everything }: { orders: BrokerOrder[] }) {
+  const days = [...new Set(everything.map((o) => usDay(o.submitted_at)).filter(Boolean))].sort().reverse();
+  const [day, setDay] = useState(days[0] ?? "");
+  // Orders still waiting at the broker are shown under every day they are still open, so a stop-loss
+  // placed yesterday is not hidden today.
+  const all = everything.filter((o) => usDay(o.submitted_at) === day || (day === days[0] && tabOf(o.status) === "waiting"));
   const groups: Record<Tab, BrokerOrder[]> = { waiting: [], done: [], cancelled: [] };
   for (const o of all) groups[tabOf(o.status)].push(o);
   const [tab, setTab] = useState<Tab>(groups.waiting.length ? "waiting" : "done");
-  const orders = groups[tab].slice(0, 40);
+  const orders = groups[tab];
   return (
     <>
     <div className="tabs" role="tablist">
@@ -54,8 +64,14 @@ export function Orders({ orders: all }: { orders: BrokerOrder[] }) {
           {label}<span className="count">{groups[k].length}</span>
         </button>
       ))}
-      <span className="small" style={{ marginLeft: "auto" }}>{TABS.find(([k]) => k === tab)?.[2]}</span>
+      <label className="small" style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 6 }}>
+        US session
+        <select className="day-pick" value={day} onChange={(e) => setDay(e.target.value)}>
+          {days.map((d, i) => <option key={d} value={d}>{dayLabel(d)}{i === 0 ? " (latest)" : ""}</option>)}
+        </select>
+      </label>
     </div>
+    <div className="small" style={{ margin: "-6px 0 12px" }}>{TABS.find(([k]) => k === tab)?.[2]}</div>
     <div className="rows orders">
       <div className="row head" style={{ gridTemplateColumns: COLS }}>
         <span className="hide-sm">Time (IST)</span><span>Stock</span><span>Order</span><span className="num hide-sm">Shares</span><span className="num">Price</span><span>Status</span>

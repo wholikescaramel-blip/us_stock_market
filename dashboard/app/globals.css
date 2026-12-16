@@ -203,6 +203,7 @@ a.row:hover { text-decoration: none; background: var(--hover); }
 .tabs a { padding: 5px 12px; border-radius: 999px; font-size: 13px; color: var(--ink-2); border: 1px solid var(--line); background: var(--surface); }
 .tabs a:hover { text-decoration: none; background: var(--hover); }
 .tabs a.on { background: var(--accent); border-color: var(--accent); color: var(--paper); }
+.day-pick { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; }
 .tabs .count { opacity: .65; margin-left: 3px; font-size: 12px; }
 .news-row { grid-template-columns: 88px minmax(0, 1fr) 112px; align-items: start; }
 .news-row .sym { overflow-wrap: anywhere; }

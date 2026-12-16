@@ -326,7 +326,7 @@ def _order_row(o: dict, parent: str | None = None) -> dict:
     }
 
 
-def broker_orders(alp: Alpaca, limit: int = 100) -> list[dict]:
+def broker_orders(alp: Alpaca, limit: int = 500) -> list[dict]:
     """Exactly what the paper account shows: every order (newest first), with bracket legs flattened."""
     out = []
     for o in alp.orders(status="all", nested=True, limit=limit):
