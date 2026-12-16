@@ -44,8 +44,10 @@ class Settings:
     inbox_since: str = field(default_factory=lambda: _env("INBOX_SINCE"))  # YYYY-MM-DD; older mail is ignored
     database_url: str = field(default_factory=lambda: _env("DATABASE_URL"))
     dashboard_url: str = field(default_factory=lambda: _env("DASHBOARD_URL") or "https://anchorline-pilot-lemon.vercel.app/karthik")
+    # SEC asks automated clients to name themselves with a contact email, or it refuses the request.
+    # By default that is the pilot's own mailbox (the address the bot sends from and reads).
     sec_user_agent: str = field(
-        default_factory=lambda: _env("SEC_USER_AGENT", "AnchorlinePilot/1.0 (student research project)")
+        default_factory=lambda: _env("SEC_USER_AGENT", f"Anchorline Pilot {_env('GMAIL_ADDRESS')}".strip())
     )
     dry_run: bool = field(default_factory=lambda: _flag("DRY_RUN", False))
 
