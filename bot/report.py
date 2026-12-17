@@ -178,7 +178,7 @@ def render_text(d: dict) -> str:
     L.append(f"Portfolio {_money(d['equity'])}  ·  {_pct(d['since_pct'])} since start  ·  "
              f"{_pct(d['session_pct'])} last session")
     L.append(f"Cash {d['cash'] / d['equity'] * 100:.0f}%  ·  {len(d['positions'])} open positions  ·  "
-             f"completed trades {d['completed']} / 20 ({'+' if d.get('realized', 0) > 0 else ''}{_money(d.get('realized', 0))} profit)")
+             f"completed trades {d['completed']} / 20 (net {'+' if d.get('realized', 0) > 0 else ''}{_money(d.get('realized', 0))})")
 
     L.append("\nBOUGHT")
     for t in d["bought"] or []:
@@ -314,7 +314,7 @@ def render_html(d: dict) -> str:
                f"S&P 500 {_pct(d['spy_session'])}" if d["spy_session"] is not None else "", _tone(d["session_pct"]))]
     k2 = [_kpi("Cash", f"{cash_pct:.0f}%", _money(d["cash"])),
           _kpi("Open positions", str(len(d["positions"])), f"max {d.get('max_open', 10)}, each under 10%"),
-          _kpi("Completed trades", f"{d['completed']} / 20", ("+" if d.get("realized", 0) > 0 else "") + _money(d.get("realized", 0)) + " profit from them")]
+          _kpi("Completed trades", f"{d['completed']} / 20", "net " + ("+" if d.get("realized", 0) > 0 else "") + _money(d.get("realized", 0)) + " from them")]
     gap = '<td width="10" style="font-size:0;">&nbsp;</td>'
     rows.append(f'<tr><td style="padding:20px 32px 0;"><table role="presentation" width="100%" cellspacing="0" '
                 f'cellpadding="0"><tr>{gap.join(k1)}</tr><tr><td colspan="5" height="10" style="font-size:0;">&nbsp;'

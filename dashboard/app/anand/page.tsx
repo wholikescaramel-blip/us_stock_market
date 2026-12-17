@@ -46,7 +46,7 @@ export default async function Anand() {
       <section className="tiles rise" style={{ ["--d" as string]: 2 }}>
         <div className="tile"><div className="k">Return</div><div className={`v ${tone(p.ret)}`}>{pct(p.ret)}</div></div>
         <div className="tile"><div className="k">S&amp;P 500</div><div className="v">{pct(p.spyRet)}</div></div>
-        <div className="tile"><div className="k">Winning trades</div><div className="v">{st.winRate === null ? "—" : `${st.winRate.toFixed(0)}%`}</div></div>
+        <div className="tile"><div className="k">Made on completed trades</div><div className={`v ${tone(st.realized)}`}>{st.completed ? signedMoney(st.realized) : "—"}</div></div>
         <div className="tile"><div className="k">Best trade</div><div className="v">{st.best ? <>{st.best.symbol}<small className={tone(st.best.return_pct)}>{pct(st.best.return_pct)}</small></> : "—"}</div></div>
       </section>
 

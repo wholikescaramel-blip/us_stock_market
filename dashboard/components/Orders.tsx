@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import type { BrokerOrder } from "@/lib/data";
-import { money } from "@/lib/fmt";
+import { money, pct, signedMoney, tone as toneOf } from "@/lib/fmt";
+
+export type Sold = { symbol: string; exit_time: string | null; pnl: number | null; return_pct: number | null };
 
 const STATUS: Record<string, [string, string]> = {
   filled: ["Filled", "up"], partially_filled: ["Part filled", "amber"], new: ["Waiting", ""], accepted: ["Waiting", ""],
@@ -30,6 +32,14 @@ const when = (t: string | null) =>
   t ? new Date(t).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "—";
 
 const COLS = "120px 70px 1fr 70px 110px 110px";
+const COLS_DONE = "120px 70px 1fr 70px 100px 130px 90px";
+
+/** The trade a filled sell order closed: same stock, closed within 30 minutes of the fill. */
+function soldTrade(o: BrokerOrder, sold: Sold[]) {
+  if (o.side !== "sell" || o.status !== "filled" || !o.filled_at) return null;
+  const at = new Date(o.filled_at).getTime();
+  return sold.find((t) => t.symbol === o.symbol && t.exit_time && Math.abs(new Date(t.exit_time).getTime() - at) < 30 * 60_000) ?? null;
+}
 
 type Tab = "waiting" | "done" | "cancelled";
 const TABS: [Tab, string, string][] = [
@@ -46,7 +56,7 @@ const usDay = (t: string | null) => (t ? new Date(t).toLocaleDateString("en-CA",
 const dayLabel = (d: string) =>
   new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
-export function Orders({ orders: everything }: { orders: BrokerOrder[] }) {
+export function Orders({ orders: everything, sold = [] }: { orders: BrokerOrder[]; sold?: Sold[] }) {
   const days = [...new Set(everything.map((o) => usDay(o.submitted_at)).filter(Boolean))].sort().reverse();
   const [day, setDay] = useState(days[0] ?? "");
   // Orders still waiting at the broker are shown under every day they are still open, so a stop-loss
@@ -73,18 +83,25 @@ export function Orders({ orders: everything }: { orders: BrokerOrder[] }) {
     </div>
     <div className="small" style={{ margin: "-6px 0 12px" }}>{TABS.find(([k]) => k === tab)?.[2]}</div>
     <div className="rows orders">
-      <div className="row head" style={{ gridTemplateColumns: COLS }}>
-        <span className="hide-sm">Time (IST)</span><span>Stock</span><span>Order</span><span className="num hide-sm">Shares</span><span className="num">Price</span><span>Status</span>
+      <div className="row head" style={{ gridTemplateColumns: tab === "done" ? COLS_DONE : COLS }}>
+        <span className="hide-sm">Time (IST)</span><span>Stock</span><span>Order</span><span className="num hide-sm">Shares</span><span className="num">Price</span>
+        {tab === "done" && <span className="num">Made / lost</span>}<span>Status</span>
       </div>
       {orders.length ? orders.map((o) => {
         const [label, tone] = STATUS[o.status] ?? [o.status, ""];
         return (
-          <div className="row" key={o.id} style={{ gridTemplateColumns: COLS, paddingTop: o.parent ? 8 : undefined, paddingBottom: o.parent ? 8 : undefined }}>
+          <div className="row" key={o.id} style={{ gridTemplateColumns: tab === "done" ? COLS_DONE : COLS, paddingTop: o.parent ? 8 : undefined, paddingBottom: o.parent ? 8 : undefined }}>
             <span className="small hide-sm">{when(o.filled_at ?? o.submitted_at)}</span>
             <span className="sym" style={{ opacity: o.parent ? 0.55 : 1 }}>{o.symbol}</span>
             <span className={o.parent ? "leg" : ""} style={{ whiteSpace: "nowrap" }}>{what(o)}</span>
             <span className="num hide-sm">{o.filled_qty || o.qty || "—"}</span>
             <span className="num">{price(o)}</span>
+            {tab === "done" && (() => {
+              const t = soldTrade(o, sold);
+              return t && t.pnl !== null
+                ? <span className={`num ${toneOf(t.pnl)}`}>{signedMoney(t.pnl)}<span className="small"> {pct(t.return_pct)}</span></span>
+                : <span className="num small">—</span>;
+            })()}
             <span><span className={`chip ${tone}`} style={{ fontSize: 11.5, padding: "1px 8px" }}>{label}</span></span>
           </div>
         );
