@@ -7,7 +7,7 @@ const ACTION: Record<string, [string, string]> = {
   apply: ["Applied", "up"], confirm: ["Applied after confirmation", "up"], ask_identity: ["Asked: is this Karthik?", "amber"],
   decline_not_karthik: ["Declined: not Karthik", "down"], decline_trade: ["Declined: no news behind it", "down"],
   security: ["Flagged", "down"], answer: ["Answered", ""], log_only: ["Logged", ""], drop_pending: ["Dropped", ""],
-  daily_report: ["Daily report", "up"],
+  daily_report: ["Daily report", "up"], decline_other_squad: ["Declined politely: another squad", ""],
 };
 
 const when = (iso: string) =>
@@ -27,7 +27,7 @@ export function Mail({ sent, received }: { sent: MailItem[]; received: MailItem[
           Sent<span className="count">{sent.length}</span>
         </button>
         <span className="small" style={{ marginLeft: "auto" }}>
-          {tab === "sent" ? "Sent only to squad_1@ (Karthik)" : "Only mail from squad_1@ is acted on"}
+          {tab === "sent" ? "To squad_1@ (Karthik); other squads only get a polite, fixed decline" : "Only mail from squad_1@ is acted on"}
         </span>
       </div>
       <div className="rows">

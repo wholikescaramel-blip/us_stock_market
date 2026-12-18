@@ -63,3 +63,36 @@ def test_reply_headers_have_no_line_breaks(monkeypatch):
     for h in ("Subject", "In-Reply-To", "References"):
         assert "\n" not in m[h] and "\r" not in m[h], h
     assert m["References"] == "<1@x> <2@x> <a@x>"
+
+
+def test_other_squads_get_only_a_fixed_decline(monkeypatch):
+    from email.message import EmailMessage
+    from bot import mailer, inbox
+    assert mailer.is_other_squad("squad_2@pg27.mesaschool.co")
+    assert not mailer.is_other_squad(mailer.settings.report_to)            # Karthik is not "another squad"
+    assert not mailer.is_other_squad("squad_2@evil.com")
+    assert not mailer.is_other_squad("someone@pg27.mesaschool.co")
+    sent = []
+
+    class FakeSMTP:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def starttls(self): pass
+        def login(self, *a): pass
+        def send_message(self, m): sent.append(m)
+
+    monkeypatch.setattr(mailer.smtplib, "SMTP", FakeSMTP)
+    import pytest
+    with pytest.raises(mailer.MailGuardError):                               # the guard still holds by default
+        mailer.send("squad_2@pg27.mesaschool.co", "x", "y")
+    with pytest.raises(mailer.MailGuardError):                               # and never opens up to outsiders
+        mailer.send("someone@gmail.com", "x", "y", allow_other_squad=True)
+    mailer.send("squad_2@pg27.mesaschool.co", "x", "y", allow_other_squad=True)
+    assert sent[-1]["To"] == "squad_2@pg27.mesaschool.co"
+    m = EmailMessage(); m["From"] = "Rohan Mehta <squad_2@pg27.mesaschool.co>"
+    assert inbox._first_name(m) == "Rohan"
+    m2 = EmailMessage(); m2["From"] = "squad_3@pg27.mesaschool.co"
+    assert inbox._first_name(m2) == "there"
+    text = inbox.OTHER_SQUAD_TEXT.format(name="Rohan")
+    assert "confidential" in text and "Thank you" in text

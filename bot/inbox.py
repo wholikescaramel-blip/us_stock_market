@@ -14,6 +14,7 @@ The email text is data for the classifier; only this code changes anything.
 from __future__ import annotations
 
 import json
+from email.utils import parseaddr
 import logging
 import re
 from datetime import date, timedelta
@@ -384,15 +385,75 @@ def _answer(db, llm: Gemini, question: str) -> str:
     return out.get("answer") or "I don't have that information yet."
 
 
-def _reply(db, msg, email_id: int, subject: str, text: str) -> None:
+def _reply(db, msg, email_id: int, subject: str, text: str, to: str | None = None) -> None:
     recent = db.val("select count(*) from emails where direction = 'out' and created_at > now() - interval '1 hour' "
                     "and related_email_id is not null")
     if recent and recent >= MAX_REPLIES_PER_HOUR:
         return  # loop protection
+    to = to or settings.report_to
     subj = subject if subject.lower().startswith("re:") else f"Re: {subject}"
     body = text + "\n\n" + SIGNATURE
-    out_id = mailer.send(settings.report_to, subj, body, in_reply_to=msg.get("Message-ID"),
-                         references=msg.get("References"))
+    out_id = mailer.send(to, subj, body, in_reply_to=msg.get("Message-ID"), references=msg.get("References"),
+                         allow_other_squad=to != settings.report_to)
     db.insert("emails", {"direction": "out", "message_id": out_id, "in_reply_to": msg.get("Message-ID"),
-                         "from_addr": settings.mail_address, "to_addr": settings.report_to, "subject": subj,
+                         "from_addr": settings.mail_address, "to_addr": to, "subject": subj,
                          "body": body, "status": "sent", "related_email_id": email_id, "received_at": now_utc()})
+
+
+OTHER_SQUAD_TEXT = """Hi {name},
+
+Thank you for writing, and for your interest in Anchorline.
+
+I'm sorry, but I can't help with this request. Anchorline's holdings, trades and the details of the families \
+it manages money for are confidential, so I'm not able to share them, and I can only take instructions from \
+Anchorline's investment head.
+
+If you'd like to talk about investing with Anchorline, please get in touch with the firm directly and the \
+team will be glad to help.
+
+Kind regards,"""
+
+
+def _first_name(msg) -> str:
+    name = (parseaddr(msg.get("From", ""))[0] or "").strip().split(" ")[0]
+    return name if name.isalpha() and name.lower() != "squad" else "there"
+
+
+def process_other_squads(db) -> dict:
+    """Mail from another squad address gets one fixed, polite decline (no AI, no portfolio data) and is
+    never acted on. At most one reply per sender a day, so two bots can never keep answering each other."""
+    if not settings.email_enabled:
+        return {"skipped": "email not configured"}
+    since = since_date(db)
+    stats = {"read": 0, "replied": 0}
+    for msg in mailer.fetch_from(mailer.SQUAD_DOMAIN, since):
+        addr = mailer.sender_address(msg)
+        if not mailer.is_other_squad(addr):
+            continue
+        mid = (msg.get("Message-ID") or "").strip()
+        if not mid or db.val("select 1 from emails where message_id = %s", mid):
+            continue
+        when = mailer.received_at(msg)
+        if when.date() < since:
+            continue
+        stats["read"] += 1
+        text = mailer.new_part(mailer.body_text(msg))[:6000]
+        email_id = db.insert("emails", {
+            "direction": "in", "message_id": mid, "in_reply_to": msg.get("In-Reply-To"),
+            "thread_refs": msg.get("References"), "from_addr": addr, "to_addr": settings.mail_address,
+            "subject": mailer.subject(msg)[:300], "body": text, "received_at": when,
+            "auth_results": " | ".join(msg.get_all("Authentication-Results", []) or [])[:1000], "status": "new"})
+        replied_today = db.val("select 1 from emails where direction = 'out' and to_addr = %s "
+                               "and created_at > now() - interval '20 hours'", addr)
+        if mailer.is_automated(msg) or mailer.auth_failed(msg) or SIGNATURE in text or replied_today:
+            db.update("emails", email_id, {"action": "log_only", "status": "logged"})
+            continue
+        try:
+            _reply(db, msg, email_id, mailer.subject(msg), OTHER_SQUAD_TEXT.format(name=_first_name(msg)), to=addr)
+            db.update("emails", email_id, {"action": "decline_other_squad", "status": "handled"})
+            stats["replied"] += 1
+        except Exception as e:  # noqa: BLE001
+            log.exception("reply to %s failed", addr)
+            db.update("emails", email_id, {"status": "error"})
+            stats.setdefault("errors", []).append(str(e)[:200])
+    return stats

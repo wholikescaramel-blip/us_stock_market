@@ -163,6 +163,10 @@ def tick() -> dict:
                 summary["inbox"] = inbox.process(db, llm, closer=_sell_now(db, alp))
             except Exception as e:  # noqa: BLE001  (email trouble must not stop trading)
                 summary["inbox_error"] = str(e)[:300]
+            try:
+                summary["other_squads"] = inbox.process_other_squads(db)
+            except Exception as e:  # noqa: BLE001
+                summary["other_squads_error"] = str(e)[:300]
             version, rules = inbox.current_rules(db)
 
             # 2. Read the news (any time of day).

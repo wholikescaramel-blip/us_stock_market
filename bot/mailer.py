@@ -1,9 +1,11 @@
 """Low-level email (Gmail / Google Workspace over IMAP + SMTP with an app password).
 
 Guardrails (agreed with the team):
-- Only mail FROM squad_1@ is ever read or acted on; the rest of the inbox is never touched.
+- Only mail FROM squad_1@ (Karthik) is ever acted on.
+- Mail from other squads (squad_N@pg27.mesaschool.co) is read only to send one fixed, polite decline:
+  nothing in it is acted on, and the reply never contains any portfolio or client information.
 - The inbox is opened read-only, so nothing is marked read, moved or deleted.
-- Mail is only ever SENT to squad_1@: send() refuses any other recipient.
+- send() refuses any recipient other than squad_1@, except that fixed decline to another squad address.
 """
 from __future__ import annotations
 
@@ -24,6 +26,16 @@ SMTP_HOST = "smtp.gmail.com"
 
 class MailGuardError(RuntimeError):
     pass
+
+
+SQUAD_DOMAIN = "pg27.mesaschool.co"
+SQUAD_RE = re.compile(r"^squad_\d+@pg27\.mesaschool\.co$")
+
+
+def is_other_squad(addr: str) -> bool:
+    """Another team's squad address (not Karthik's): gets a polite decline, never acted on."""
+    a = (addr or "").strip().lower()
+    return bool(SQUAD_RE.match(a)) and a != settings.report_to
 
 
 def _domain() -> str:
@@ -52,8 +64,8 @@ def fetch_from(sender: str, since: date) -> list[Message]:
 
 
 def send(to: str, subject: str, text: str, html: str | None = None, in_reply_to: str | None = None,
-         references: str | None = None) -> str:
-    if to.strip().lower() != settings.report_to:
+         references: str | None = None, allow_other_squad: bool = False) -> str:
+    if to.strip().lower() != settings.report_to and not (allow_other_squad and is_other_squad(to)):
         raise MailGuardError(f"refusing to send to {to}: the bot only writes to {settings.report_to}")
     msg = EmailMessage()
     msg["From"] = f"Anchorline Pilot <{settings.mail_address}>"
